@@ -76,7 +76,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-72 md:w-64 bg-white border-r border-border flex flex-col transition-transform duration-300 ease-out md:relative md:inset-y-0 md:left-0 md:translate-x-0 md:w-64 md:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-40 w-72 md:w-64 bg-white border-r border-border flex flex-col transition-transform duration-300 ease-out md:relative md:inset-y-0 md:left-0 md:translate-x-0 md:shadow-none ${
           isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
         }`}
       >
