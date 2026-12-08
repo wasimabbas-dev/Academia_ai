@@ -1,0 +1,84 @@
+const Timetable = require('../models/Timetable');
+const Course = require('../models/Course');
+
+// Simple time-string overlap check ("09:00" < "10:30")
+const timesOverlap = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && bStart < aEnd;
+
+exports.createEntry = async (req, res, next) => {
+    try {
+        const { course, day, startTime, endTime, room } = req.body;
+
+        if (!course || !day || !startTime || !endTime) {
+            return res.status(400).json({ message: 'course, day, startTime and endTime are required' });
+        }
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) {
+            return res.status(400).json({ message: 'Start and end times must use HH:mm format' });
+        }
+        if (startTime >= endTime) {
+            return res.status(400).json({ message: 'End time must be after start time' });
+        }
+
+        const ownsCourse = await Course.findOne({ _id: course, user: req.user._id });
+        if (!ownsCourse) return res.status(404).json({ message: 'Course not found' });
+
+        const sameDay = await Timetable.find({ user: req.user._id, day });
+        const clash = sameDay.find((e) => timesOverlap(startTime, endTime, e.startTime, e.endTime));
+        if (clash) {
+            return res.status(409).json({
+                message: `Time clash with existing class on ${day} (${clash.startTime}–${clash.endTime})`,
+            });
+        }
+
+        const entry = await Timetable.create({
+            user: req.user._id, course, day, startTime, endTime, room,
+        });
+        res.status(201).json(entry);
+    } catch (err) { next(err); }
+};
+
+exports.getEntries = async (req, res, next) => {
+    try {
+        const entries = await Timetable.find({ user: req.user._id })
+            .populate('course', 'title code')
+            .sort({ day: 1, startTime: 1 });
+        res.json(entries);
+    } catch (err) { next(err); }
+};
+
+exports.updateEntry = async (req, res, next) => {
+    try {
+        const allowed = ['day', 'startTime', 'endTime', 'room'];
+        const patch = {};
+        for (const key of allowed) if (req.body[key] !== undefined) patch[key] = req.body[key];
+
+        if (patch.startTime && patch.endTime && patch.startTime >= patch.endTime) {
+            return res.status(400).json({ message: 'End time must be after start time' });
+        }
+
+        const existing = await Timetable.findOne({ _id: req.params.id, user: req.user._id });
+        if (!existing) return res.status(404).json({ message: 'Entry not found' });
+        const day = patch.day || existing.day;
+        const startTime = patch.startTime || existing.startTime;
+        const endTime = patch.endTime || existing.endTime;
+        if (startTime >= endTime) {
+            return res.status(400).json({ message: 'End time must be after start time' });
+        }
+        const sameDay = await Timetable.find({ user: req.user._id, day, _id: { $ne: existing._id } });
+        const clash = sameDay.find((e) => timesOverlap(startTime, endTime, e.startTime, e.endTime));
+        if (clash) {
+            return res.status(409).json({ message: `Time clash with existing class on ${day} (${clash.startTime}–${clash.endTime})` });
+        }
+        Object.assign(existing, patch);
+        await existing.save();
+        await existing.populate('course', 'title code');
+        res.json(existing);
+    } catch (err) { next(err); }
+};
+
+exports.deleteEntry = async (req, res, next) => {
+    try {
+        const entry = await Timetable.findOneAndDelete({ _id: req.params.id, user: req.user._id });
+        if (!entry) return res.status(404).json({ message: 'Entry not found' });
+        res.json({ message: 'Deleted' });
+    } catch (err) { next(err); }
+};

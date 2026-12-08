@@ -1,0 +1,31 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const connectDB = require('./src/config/db');
+const authRoutes = require('./src/routes/auth'); // <-- This is the missing route!
+const courseRoutes = require('./src/routes/course');
+const quizRoutes = require('./src/routes/quiz');
+const taskRoutes = require('./src/routes/task');
+const syllabusRoutes = require('./src/routes/syllabus');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
+// THIS LINE IS WHY YOU GET 404:
+app.use('/api/auth', authRoutes);
+// Add this under app.use('/api/auth', authRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/quizzes', quizRoutes);
+
+app.use('/api/tasks', taskRoutes);
+app.use('/api/syllabus', syllabusRoutes);
+
+connectDB().then(() => {
+    app.listen(process.env.PORT, () => console.log(`Server on ${process.env.PORT}`));
+}); 
+
+
+
