@@ -1,146 +1,75 @@
-import { useState } from 'react';
-import {
-  Bell,
-  Clock,
-  Calendar,
-  AlertCircle,
-  CheckCircle2,
-  X,
-} from 'lucide-react';
-import { Card, Button, Badge } from '../components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, Bell, BookOpen, CalendarClock, CheckCheck, Clock3, GraduationCap, X } from 'lucide-react';
+import { Button, EmptyState, Spinner, useToast } from '../components/ui';
+import { notificationAPI } from '../api/notifications';
 
-const NOTIFICATIONS = [
-  { id: 1, title: 'Assignment Due', message: 'Data Structures problem set due tomorrow', type: 'deadline', time: '2 hours ago', read: false, course: 'CS 301' },
-  { id: 2, title: 'Quiz Available', message: 'Biology Midterm Quiz is ready to attempt', type: 'quiz', time: '5 hours ago', read: false, course: 'Biology 101' },
-  { id: 3, title: 'Study Reminder', message: "Review Newton's Laws for tomorrow's session", type: 'reminder', time: '1 day ago', read: true, course: 'Physics 201' },
-  { id: 4, title: 'Material Uploaded', message: 'New lecture slides available for Calculus', type: 'material', time: '2 days ago', read: true, course: 'Math 301' },
-  { id: 5, title: 'Exam Scheduled', message: 'Final exam scheduled for Dec 15', type: 'deadline', time: '3 days ago', read: true, course: 'CS 301' },
-];
-
-const TYPE_CONFIG = {
-  deadline: { label: 'Deadline', variant: 'error', icon: AlertCircle },
-  quiz: { label: 'Quiz', variant: 'terra', icon: Clock },
-  reminder: { label: 'Reminder', variant: 'warning', icon: Calendar },
-  material: { label: 'Material', variant: 'success', icon: Bell },
+const filters = ['all', 'deadline', 'study', 'revision', 'quiz', 'system'];
+const metadata = {
+  deadline: { title: 'Deadline', icon: AlertCircle },
+  study: { title: 'Study session', icon: CalendarClock },
+  revision: { title: 'Revision', icon: BookOpen },
+  quiz: { title: 'Quiz', icon: GraduationCap },
+  system: { title: 'Update', icon: Bell },
 };
 
-const FILTERS = ['all', 'deadline', 'quiz', 'reminder', 'material'];
-
 export default function Notifications() {
+  const [items, setItems] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState('all');
-  const unreadCount = NOTIFICATIONS.filter((n) => !n.read).length;
-  const filtered =
-    filter === 'all'
-      ? NOTIFICATIONS
-      : NOTIFICATIONS.filter((n) => n.type === filter);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionId, setActionId] = useState('');
+  const { addToast } = useToast();
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const response = await notificationAPI.list();
+      setItems(response.data.items || []);
+      setUnreadCount(response.data.unreadCount || 0);
+    } catch (err) { setError(err.response?.data?.message || 'Notifications could not be loaded.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const visible = useMemo(() => items.filter((item) => filter === 'all' || item.type === filter), [items, filter]);
+
+  const markRead = async (id) => {
+    setActionId(id);
+    try { await notificationAPI.markRead(id); setItems((current) => current.map((item) => item._id === id ? { ...item, readAt: new Date().toISOString() } : item)); setUnreadCount((value) => Math.max(0, value - 1)); }
+    catch (err) { addToast(err.response?.data?.message || 'Could not update notification.', 'error'); }
+    finally { setActionId(''); }
+  };
+  const markAll = async () => {
+    setActionId('all');
+    try { await notificationAPI.markAllRead(); setItems((current) => current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); setUnreadCount(0); addToast('All notifications marked as read.', 'success'); }
+    catch (err) { addToast(err.response?.data?.message || 'Could not update notifications.', 'error'); }
+    finally { setActionId(''); }
+  };
+  const dismiss = async (id) => {
+    setActionId(id);
+    const previous = items.find((item) => item._id === id);
+    try { await notificationAPI.dismiss(id); setItems((current) => current.filter((item) => item._id !== id)); if (previous && !previous.readAt) setUnreadCount((value) => Math.max(0, value - 1)); }
+    catch (err) { addToast(err.response?.data?.message || 'Could not dismiss notification.', 'error'); }
+    finally { setActionId(''); }
+  };
 
   return (
     <div className="page-container max-w-4xl">
-      <div className="page-header mb-8">
-        <div>
-          <h1 className="page-title">Notifications</h1>
-          <p className="page-description">
-            Stay on top of deadlines, quizzes, and reminders.
-          </p>
-        </div>
-        {unreadCount > 0 && (
-          <Button variant="secondary" onClick={() => {}}>
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
-              Mark all as read
-            </span>
-          </Button>
-        )}
-      </div>
-
-      {/* Filter pills */}
-      <div className="inline-flex flex-wrap gap-1 p-1 mb-6 rounded-xl bg-white border border-border shadow-sm">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filter === f
-                ? 'bg-forest-700 text-white shadow-sm'
-                : 'text-mute hover:text-ink hover:bg-forest-50'
-            }`}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="empty-state py-20">
-          <div className="w-16 h-16 rounded-2xl bg-forest-50 flex items-center justify-center text-forest-700 mb-4">
-            <Bell className="w-8 h-8" />
-          </div>
-          <h3 className="font-serif text-lg font-bold text-ink mb-1">
-            No notifications
-          </h3>
-          <p className="text-body-sm text-mute">You&apos;re all caught up.</p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {filtered.map((n) => {
-            const config = TYPE_CONFIG[n.type];
-            const Icon = config.icon;
-            const cardClass = `card !p-4 flex items-start justify-between gap-4 ${
-              n.read ? '' : 'border-forest-700/30 bg-forest-50/40'
-            }`;
-            return (
-              <div key={n.id} className={cardClass}>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-2 flex-wrap">
-                    <Badge variant={config.variant}>
-                      <span className="inline-flex items-center gap-1">
-                        <Icon className="w-3 h-3" />
-                        {config.label}
-                      </span>
-                    </Badge>
-                    {!n.read && (
-                      <span
-                        className="w-2 h-2 rounded-full bg-terra-500"
-                        aria-label="Unread"
-                      />
-                    )}
-                  </div>
-                  <h3
-                    className={`font-bold ${
-                      n.read ? 'text-mute' : 'text-ink'
-                    }`}
-                  >
-                    {n.title}
-                  </h3>
-                  <p
-                    className={`text-body-sm ${
-                      n.read ? 'text-mute' : 'text-ink'
-                    }`}
-                  >
-                    {n.message}
-                  </p>
-                  <div className="mt-2 flex items-center gap-3 flex-wrap">
-                    <span className="text-[10px] text-mute flex items-center gap-1">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      {n.time}
-                    </span>
-                    <span className="text-[10px] text-mute">{n.course}</span>
-                  </div>
-                </div>
-                {!n.read && (
-                  <button
-                    onClick={() => {}}
-                    className="text-mute hover:text-forest-700 p-1.5 rounded-lg hover:bg-forest-50 transition-colors shrink-0"
-                    aria-label="Dismiss notification"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <header className="page-header"><div><p className="text-xs font-medium uppercase tracking-[0.12em] text-mute">Your reminders</p><h1 className="page-title mt-1">Notifications</h1><p className="page-description">Upcoming deadlines, study sessions, revision reviews and quiz updates.</p></div>{unreadCount > 0 && <Button variant="secondary" onClick={markAll} disabled={actionId === 'all'}><CheckCheck className="mr-2 h-4 w-4" />Mark all read</Button>}</header>
+      <div className="mb-5 flex flex-wrap gap-1 rounded-xl border border-border bg-white p-1.5" role="group" aria-label="Filter notifications">{filters.map((item) => <button type="button" aria-pressed={filter === item} key={item} onClick={() => setFilter(item)} className={'rounded-lg px-3 py-1.5 text-xs font-medium capitalize ' + (filter === item ? 'bg-forest-700 text-white' : 'text-mute hover:bg-forest-50')}>{item}</button>)}</div>
+      {loading ? <div className="flex min-h-64 items-center justify-center"><Spinner size="h-8 w-8" /></div>
+        : error ? <section role="alert" className="rounded-xl border border-error-light bg-error-light/50 p-4 text-sm text-error-text">{error}<Button className="ml-3" variant="secondary" onClick={load}>Retry</Button></section>
+          : !visible.length ? <EmptyState title={items.length ? 'No notifications in this filter' : 'You’re all caught up'} subtitle={items.length ? 'Choose another type to view your reminders.' : 'Academia AI creates in-app reminders from deadlines, study plans and review dates.'} icon={<Bell className="h-10 w-10 text-forest-700" />} />
+            : <div className="space-y-2">{visible.map((item) => {
+              const config = metadata[item.type] || metadata.system;
+              const Icon = config.icon;
+              return <article key={item._id} className={'flex gap-3 rounded-2xl border p-4 sm:items-start ' + (item.readAt ? 'border-border bg-white' : 'border-blue-200 bg-blue-50/50')}>
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-forest-700"><Icon className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold text-ink">{item.title}</h2>{!item.readAt && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-800">New</span>}</div><p className="mt-1 text-sm leading-5 text-mute">{item.message}</p><p className="mt-2 flex items-center gap-1.5 text-[11px] text-mute"><Clock3 className="h-3.5 w-3.5" />{new Date(item.dueAt || item.createdAt).toLocaleString()}</p><div className="mt-3 flex flex-wrap gap-2">{item.link && <Link to={item.link} className="text-xs font-medium text-forest-700 hover:underline">Open related page</Link>}{!item.readAt && <button type="button" disabled={actionId === item._id} onClick={() => markRead(item._id)} className="text-xs font-medium text-mute hover:text-ink">Mark read</button>}</div></div>
+                <button type="button" disabled={actionId === item._id} onClick={() => dismiss(item._id)} aria-label={'Dismiss ' + item.title} className="rounded-lg p-2 text-mute hover:bg-white hover:text-ink"><X className="h-4 w-4" /></button>
+              </article>;
+            })}</div>}
     </div>
   );
 }

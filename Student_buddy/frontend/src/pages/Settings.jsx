@@ -1,644 +1,121 @@
-import { useEffect, useState, useCallback } from 'react';
-import { useAuth } from '../hooks/useAuth';
-import { Card, Button, useToast } from '../components/ui';
-import {
-  User,
-  ShieldCheck,
-  Sun,
-  Moon,
-  Monitor,
-  Image as ImageIcon,
-  Mail,
-  LogOut,
-  Settings as SettingsIcon,
-  Bell,
-  Lock,
-  Info,
-  Trash2,
-  ArrowRight,
-  LockKeyhole,
-  Globe,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, Check, LockKeyhole, Moon, Monitor, Sun, Trash2, UserRound, UsersRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Modal, useToast } from '../components/ui';
 import { authAPI } from '../api/auth';
+import { useAuth } from '../hooks/useAuth';
+
+const sections = [
+  { id: 'profile', label: 'Profile', icon: UserRound },
+  { id: 'security', label: 'Security', icon: LockKeyhole },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'appearance', label: 'Appearance', icon: Monitor },
+  { id: 'privacy', label: 'Privacy', icon: UsersRound },
+];
 
 export default function Settings() {
-  const { user, logout, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const { addToast } = useToast();
-
-  // ==================== Profile form state ====================
+  const navigate = useNavigate();
+  const [section, setSection] = useState('profile');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [studentId, setStudentId] = useState(user?.studentId || '');
   const [university, setUniversity] = useState(user?.university || '');
-  const [course, setCourse] = useState(user?.course || '');
+  const [program, setProgram] = useState(user?.program || '');
   const [bio, setBio] = useState(user?.bio || '');
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || null);
-
-  // ==================== Password form state ====================
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(Boolean(user?.leaderboardOptIn));
+  const [preferences, setPreferences] = useState(user?.notificationPreferences || { deadlines: true, studySessions: true, revisions: true });
+  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'system');
+  const [saving, setSaving] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // ==================== Theme state ====================
-  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'system');
-  const [isSaving, setIsSaving] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [profileCompletion, setProfileCompletion] = useState(0);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    setName(user?.name || '');
-    setEmail(user?.email || '');
-    setStudentId(user?.studentId || '');
-    setUniversity(user?.university || '');
-    setCourse(user?.course || '');
-    setBio(user?.bio || '');
-    setAvatarUrl(user?.avatarUrl || null);
+    setName(user?.name || ''); setEmail(user?.email || ''); setStudentId(user?.studentId || '');
+    setUniversity(user?.university || ''); setProgram(user?.program || ''); setBio(user?.bio || '');
+    setLeaderboardOptIn(Boolean(user?.leaderboardOptIn));
+    setPreferences(user?.notificationPreferences || { deadlines: true, studySessions: true, revisions: true });
   }, [user]);
-
-  const calculateProfileCompletion = useCallback(() => {
-    const fields = [
-      !!name && name.trim().length > 0,
-      !!email && email.trim().length > 0,
-      !!studentId && studentId.trim().length > 0,
-      !!university && university.trim().length > 0,
-      !!course && course.trim().length > 0,
-      !!bio && bio.trim().length > 0,
-      !!avatarUrl,
-    ];
-    const completed = fields.filter(Boolean).length;
-    return Math.round((completed / fields.length) * 100);
-  }, [name, email, studentId, university, course, bio, avatarUrl]);
-
   useEffect(() => {
-    setProfileCompletion(calculateProfileCompletion());
-  }, [calculateProfileCompletion]);
-
-  // ==================== Theme mechanism ====================
-  useEffect(() => {
-    const applyTheme = () => {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const dark = theme === 'dark' || (theme === 'system' && systemDark);
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.classList.toggle('dark', dark);
     };
-    applyTheme();
-    localStorage.setItem('theme', theme);
+    apply(); localStorage.setItem('theme', theme);
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
   }, [theme]);
 
-  // ==================== Avatar ====================
-  const handleAvatarChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      addToast('Please select a valid image file', 'error');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      addToast('Image must be smaller than 5MB', 'error');
-      return;
-    }
-    setIsUploading(true);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setAvatarUrl(reader.result);
-      setIsUploading(false);
-      addToast('Avatar preview updated. Save changes to apply.', 'info');
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
-
-  // ==================== Save profile ====================
-  const saveProfile = async (e) => {
-    e.preventDefault();
-    setIsSaving(true);
+  const saveProfile = async (event) => {
+    event.preventDefault(); setSaving(true);
     try {
-      const res = await authAPI.updateProfile({ name, email });
-      updateUser(res.data.user);
-      addToast('Profile updated successfully', 'success');
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to update profile', 'error');
-    } finally {
-      setIsSaving(false);
-    }
+      const response = await authAPI.updateProfile({ name, email, studentId, university, program, bio, leaderboardOptIn, notificationPreferences: preferences });
+      updateUser(response.data.user); addToast('Profile saved.', 'success');
+    } catch (err) { addToast(err.response?.data?.message || 'Profile could not be saved.', 'error'); }
+    finally { setSaving(false); }
   };
-
-  // ==================== Change password ====================
-  const savePassword = async (e) => {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      addToast('Passwords do not match', 'error');
-      return;
-    }
-    if (newPassword.length < 6) {
-      addToast('New password must be at least 6 characters', 'error');
-      return;
-    }
+  const savePreferences = async (nextPreferences = preferences, nextLeaderboard = leaderboardOptIn) => {
+    setSaving(true);
+    try {
+      const response = await authAPI.updateProfile({ name, email, notificationPreferences: nextPreferences, leaderboardOptIn: nextLeaderboard });
+      updateUser(response.data.user);
+    } catch (err) { addToast(err.response?.data?.message || 'Preference could not be saved.', 'error'); }
+    finally { setSaving(false); }
+  };
+  const togglePreference = (key) => {
+    const next = { ...preferences, [key]: !preferences[key] };
+    setPreferences(next); savePreferences(next);
+  };
+  const toggleLeaderboard = () => {
+    const next = !leaderboardOptIn;
+    if (next && (!university.trim() || !program.trim())) { addToast('Add your university and program in Profile before joining the cohort leaderboard.', 'warning'); setSection('profile'); return; }
+    setLeaderboardOptIn(next); savePreferences(preferences, next);
+  };
+  const changePassword = async (event) => {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) { addToast('The new passwords do not match.', 'error'); return; }
+    if (newPassword.length < 8) { addToast('Use at least 8 characters for your new password.', 'error'); return; }
+    setSaving(true);
     try {
       await authAPI.changePassword({ currentPassword, newPassword });
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      addToast('Password changed successfully', 'success');
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to change password', 'error');
-    }
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      logout(); navigate('/login');
+      addToast('Password changed. Sign in again with your new password.', 'success');
+    } catch (err) { addToast(err.response?.data?.message || 'Password could not be changed.', 'error'); }
+    finally { setSaving(false); }
   };
-
-  // ==================== Switch account ====================
-  const handleSwitchAccount = () => {
-    if (window.confirm('Sign out of this account? You can sign in with a different account afterwards.')) {
-      logout();
-    }
-  };
-
-  // ==================== Delete account ====================
-  const handleDeleteAccount = async () => {
-    if (!deleteConfirm) {
-      setDeleteConfirm(true);
-      addToast('Click "Delete account" again to confirm permanent deletion.', 'warning');
-      return;
-    }
+  const deleteAccount = async (event) => {
+    event.preventDefault(); setDeleting(true);
     try {
-      logout();
-      addToast('Signed out. Contact support to permanently delete your account.', 'info');
-      setDeleteConfirm(false);
-    } catch (err) {
-      addToast('Unable to sign out', 'error');
-      setDeleteConfirm(false);
-    }
+      await authAPI.deleteAccount(deletePassword);
+      logout(); navigate('/login');
+    } catch (err) { addToast(err.response?.data?.message || 'Account deletion failed.', 'error'); }
+    finally { setDeleting(false); }
   };
+  const initials = (user?.name || 'Student').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
-  return (
-    <div className="page-container max-w-4xl">
-      {/* ================= Header ================= */}
-      <div className="page-header mb-10">
-        <div className="flex items-center gap-3 mb-2">
-          <SettingsIcon className="w-6 h-6 text-forest-700" />
-          <h1 className="page-title">Settings</h1>
-        </div>
-        <p className="page-description">
-          Manage your account, preferences, privacy, and security for your Academia AI workspace.
-        </p>
-      </div>
+  return <div className="page-container max-w-6xl">
+    <header className="mb-6"><p className="text-xs font-medium uppercase tracking-[0.12em] text-mute">Workspace preferences</p><h1 className="page-title mt-1">Settings</h1><p className="page-description">Manage your profile, account security, reminders, appearance and privacy.</p></header>
+    <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <nav className="h-fit rounded-2xl border border-border bg-white p-2" aria-label="Settings sections">{sections.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} aria-current={section === item.id ? 'page' : undefined} onClick={() => setSection(item.id)} className={'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ' + (section === item.id ? 'bg-forest-50 font-medium text-forest-700' : 'text-mute hover:bg-slate-50 hover:text-ink')}><Icon className="h-4 w-4" />{item.label}</button>; })}</nav>
+      <main className="min-w-0 space-y-5">
+        {section === 'profile' && <section className="card !p-5 sm:!p-6"><div className="mb-5 flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-forest-50 text-sm font-semibold text-forest-700">{initials}</span><div><h2 className="text-base font-semibold text-ink">Personal information</h2><p className="text-xs text-mute">This information is visible only to you unless you opt in to the cohort leaderboard.</p></div></div><form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2"><div><label htmlFor="profile-name" className="field-label">Full name</label><input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={80} className="input-field" autoComplete="name" /></div><div><label htmlFor="profile-email" className="field-label">Email address</label><input id="profile-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} className="input-field" autoComplete="email" /></div><div><label htmlFor="profile-id" className="field-label">Student ID (optional)</label><input id="profile-id" value={studentId} onChange={(event) => setStudentId(event.target.value)} maxLength={40} className="input-field" /></div><div><label htmlFor="profile-university" className="field-label">University or college</label><input id="profile-university" value={university} onChange={(event) => setUniversity(event.target.value)} maxLength={120} className="input-field" /></div><div><label htmlFor="profile-program" className="field-label">Program / department</label><input id="profile-program" value={program} onChange={(event) => setProgram(event.target.value)} maxLength={120} className="input-field" /></div><div className="sm:col-span-2"><label htmlFor="profile-bio" className="field-label">About you (optional)</label><textarea id="profile-bio" value={bio} onChange={(event) => setBio(event.target.value)} maxLength={500} rows={3} className="input-field resize-y" /></div><div className="sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</Button></div></form></section>}
 
-      {/* ================= Profile header ================= */}
-      <Card className="!p-0 overflow-hidden mb-8">
-        <div className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center gap-6">
-            <div className="shrink-0 self-start md:self-auto">
-              <div className="relative inline-block">
-                <img
-                  src={
-                    avatarUrl ||
-                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                      user?.name || 'User'
-                    )}&background=2563EB&color=fff`
-                  }
-                  alt="Profile avatar"
-                  className="w-24 h-24 rounded-full bg-forest-50 border-4 border-white shadow-card object-cover"
-                />
-                <label className="absolute bottom-0 right-0 flex items-center justify-center w-9 h-9 rounded-full bg-forest-700 text-white border-2 border-white cursor-pointer hover:scale-105 transition-transform">
-                  <ImageIcon className="w-4 h-4" />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarChange}
-                    className="hidden"
-                  />
-                </label>
-                {isUploading && (
-                  <div className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-forest-700 text-white flex items-center justify-center border-2 border-white">
-                    <div className="w-3 h-3 border-2 border-white/30 border-t-forest-700 rounded-full animate-spin" />
-                  </div>
-                )}
-              </div>
-            </div>
+        {section === 'security' && <section className="card !p-5 sm:!p-6"><div className="mb-5"><h2 className="text-base font-semibold text-ink">Change password</h2><p className="mt-1 text-xs text-mute">Use at least 8 characters. You’ll be asked to sign in again after changing it.</p></div><form onSubmit={changePassword} className="max-w-lg space-y-4"><div><label htmlFor="current-password" className="field-label">Current password</label><input id="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required className="input-field" /></div><div><label htmlFor="new-password" className="field-label">New password</label><input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} maxLength={128} required className="input-field" /></div><div><label htmlFor="confirm-password" className="field-label">Confirm new password</label><input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} maxLength={128} required className="input-field" /></div><Button type="submit" disabled={saving || !currentPassword}>{saving ? 'Updating…' : 'Update password'}</Button></form><div className="mt-8 border-t border-border pt-6"><h3 className="text-sm font-semibold text-error-dark">Delete account</h3><p className="mt-1 max-w-xl text-xs leading-5 text-mute">Permanently remove your account and associated courses, tasks, materials, quizzes, plans and history. You’ll need your password to confirm.</p><Button variant="danger" className="mt-4" onClick={() => setDeleteOpen(true)}><Trash2 className="mr-2 h-4 w-4" />Delete account</Button></div></section>}
 
-            <div className="flex-1 min-w-0">
-              <div className="flex items-baseline gap-2 mb-1 flex-wrap">
-                <h2 className="text-2xl font-bold text-ink truncate">{user?.name || 'Student'}</h2>
-                <span className="text-[11px] bg-forest-50 text-forest-700 px-2.5 py-0.5 rounded-full font-semibold">
-                  {user?.role || 'Student'}
-                </span>
-              </div>
-              <p className="text-body-sm text-mute flex items-center gap-2 truncate">
-                <Mail className="w-3 h-3 shrink-0" />
-                <span className="truncate">{user?.email || ''}</span>
-              </p>
-            </div>
+        {section === 'notifications' && <section className="card !p-5 sm:!p-6"><div className="mb-5"><h2 className="text-base font-semibold text-ink">In-app reminders</h2><p className="mt-1 text-xs text-mute">Choose which reminders appear in your notification center and header.</p></div><div className="divide-y divide-border">{[{ id: 'deadlines', title: 'Assignments and exams', description: 'Upcoming and overdue tasks.' }, { id: 'studySessions', title: 'Study sessions', description: 'Planned sessions approaching soon.' }, { id: 'revisions', title: 'Revision topics', description: 'Topics ready for spaced review.' }].map((item) => <label key={item.id} className="flex cursor-pointer items-center justify-between gap-4 py-4"><span><span className="block text-sm font-medium text-ink">{item.title}</span><span className="mt-1 block text-xs text-mute">{item.description}</span></span><input type="checkbox" checked={Boolean(preferences[item.id])} disabled={saving} onChange={() => togglePreference(item.id)} className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" /></label>)}</div><p className="mt-3 text-[11px] text-mute">These are in-app notifications; email and WhatsApp alerts are not configured.</p></section>}
 
-            <label
-              className="btn-secondary cursor-pointer shrink-0"
-              htmlFor="settings-avatar-input"
-            >
-              <ImageIcon className="w-4 h-4 mr-2" />
-              Change Photo
-              <input
-                id="settings-avatar-input"
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                className="hidden"
-              />
-            </label>
-          </div>
+        {section === 'appearance' && <section className="card !p-5 sm:!p-6"><div className="mb-5"><h2 className="text-base font-semibold text-ink">Appearance</h2><p className="mt-1 text-xs text-mute">Choose light, dark, or follow your device’s display setting.</p></div><div className="grid gap-3 sm:grid-cols-3">{[{ id: 'light', label: 'Light', icon: Sun }, { id: 'dark', label: 'Dark', icon: Moon }, { id: 'system', label: 'System', icon: Monitor }].map((item) => { const Icon = item.icon; const active = theme === item.id; return <button type="button" key={item.id} aria-pressed={active} onClick={() => setTheme(item.id)} className={'flex items-center gap-3 rounded-xl border p-4 text-left transition ' + (active ? 'border-forest-500 bg-forest-50 text-forest-700' : 'border-border text-mute hover:bg-slate-50')}><Icon className="h-5 w-5" /><span className="text-sm font-medium">{item.label}</span>{active && <Check className="ml-auto h-4 w-4" />}</button>; })}</div></section>}
 
-          <div className="px-6 py-5 bg-forest-50/60 border-t border-border">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold text-forest-700 uppercase tracking-wider">
-                Profile completion
-              </span>
-              <span className="text-sm font-semibold text-ink">{profileCompletion}%</span>
-            </div>
-            <div className="progress-track">
-              <div className="progress-bar" style={{ width: `${profileCompletion}%` }} />
-            </div>
-            {profileCompletion < 100 && (
-              <p className="mt-2 text-[11px] text-mute">
-                Complete your profile to get a more personalized AI experience.
-              </p>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= Settings grid ================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {/* Account */}
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center gap-2 mb-6">
-              <User className="w-5 h-5 text-forest-700" />
-              <h2 className="font-serif font-base font-bold text-ink">Account information</h2>
-            </div>
-            <p className="text-body-sm text-mute mb-6">
-              Update your personal details used across your courses and AI assistant.
-            </p>
-            <form onSubmit={saveProfile} className="space-y-4">
-              <div>
-                <label className="field-label" htmlFor="set-name">Full name</label>
-                <input
-                  id="set-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="input-field"
-                  placeholder="Enter your full name"
-                  required
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-email">Email address</label>
-                <input
-                  id="set-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="input-field"
-                  placeholder="you@university.edu"
-                  required
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-sid">Student ID</label>
-                <input
-                  id="set-sid"
-                  value={studentId}
-                  onChange={(e) => setStudentId(e.target.value)}
-                  className="input-field"
-                  placeholder="e.g., ST2024001"
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-univ">University</label>
-                <input
-                  id="set-univ"
-                  value={university}
-                  onChange={(e) => setUniversity(e.target.value)}
-                  className="input-field"
-                  placeholder="Your university name"
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-course">Current course</label>
-                <input
-                  id="set-course"
-                  value={course}
-                  onChange={(e) => setCourse(e.target.value)}
-                  className="input-field"
-                  placeholder="e.g., Computer Science"
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-bio">Bio / About you</label>
-                <textarea
-                  id="set-bio"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  rows={3}
-                  className="input-field w-full"
-                  placeholder="Tell us a bit about yourself..."
-                />
-              </div>
-              <div className="pt-1">
-                <Button type="submit" variant="primary" disabled={isSaving} className="w-full">
-                  {isSaving ? 'Saving…' : 'Save account information'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </Card>
-
-        {/* Security */}
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center gap-2 mb-6">
-              <ShieldCheck className="w-5 h-5 text-forest-700" />
-              <h2 className="font-serif font-base font-bold text-ink">Security</h2>
-            </div>
-            <p className="text-body-sm text-mute mb-6">
-              Change your account password to keep your workspace secure.
-            </p>
-            <form onSubmit={savePassword} className="space-y-4">
-              <div>
-                <label className="field-label" htmlFor="set-curpw">Current password</label>
-                <input
-                  id="set-curpw"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="input-field"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-newpw">New password</label>
-                <input
-                  id="set-newpw"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="input-field"
-                  placeholder="••••••••"
-                  minLength={6}
-                  required
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="set-confirmpw">Confirm new password</label>
-                <input
-                  id="set-confirmpw"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="input-field"
-                  placeholder="••••••••"
-                  minLength={6}
-                  required
-                />
-              </div>
-              <div className="pt-1">
-                <Button type="submit" variant="primary" className="w-full">
-                  Change password
-                </Button>
-              </div>
-              <p className="mt-4 text-[11px] text-mute">
-                If you forgot your password, use{' '}
-                <a
-                  href="/forgot-password"
-                  className="text-forest-700 font-medium hover:underline underline-offset-2"
-                >
-                  Forgot password
-                </a>
-                .
-              </p>
-            </form>
-          </div>
-        </Card>
-      </div>
-
-      {/* ================= Appearance ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <Monitor className="w-5 h-5 text-forest-700" />
-            <h2 className="font-serif font-base font-bold text-ink">Appearance</h2>
-          </div>
-          <p className="text-body-sm text-mute mb-6">
-            Choose how Academia AI looks on your device.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              ['light', 'Light', Sun],
-              ['dark', 'Dark', Moon],
-              ['system', 'System', Monitor],
-            ].map(([value, label, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setTheme(value)}
-                className={`p-4 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                  theme === value
-                    ? 'border-forest-700 bg-forest-50 text-forest-700 shadow-sm'
-                    : 'border-border hover:border-forest-200 hover:bg-forest-50'
-                }`}
-              >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="font-medium">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= Account & access ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <LockKeyhole className="w-5 h-5 text-forest-700" />
-            <h2 className="font-serif font-base font-bold text-ink">Account &amp; access</h2>
-          </div>
-          <p className="text-body-sm text-mute mb-6">
-            Manage your signed-in session and connected identity.
-          </p>
-          <div className="space-y-3">
-            <button
-              onClick={handleSwitchAccount}
-              className="w-full text-left py-3 px-4 rounded-xl border border-border bg-white text-ink font-medium flex items-center gap-3 hover:bg-forest-50 hover:text-forest-700 transition-colors"
-            >
-              <LogOut className="w-4 h-4 text-error-dark" />
-              <span className="flex-1">Switch account</span>
-              <span className="text-[10px] text-mute">Sign in with a different account</span>
-              <ArrowRight className="w-4 h-4 text-mute shrink-0" />
-            </button>
-            <div className="pt-2 text-[11px] text-mute">
-              Switching signs you out of this session. Your data remains tied to your account.
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= Notifications ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <Bell className="w-5 h-5 text-forest-700" />
-            <h2 className="font-serif font-base font-bold text-ink">Notifications</h2>
-          </div>
-          <p className="text-body-sm text-mute mb-6">
-            Choose how you hear from Academia AI.
-          </p>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-ink">Course updates</p>
-                <p className="text-[11px] text-mute">Get notified about new materials and deadlines.</p>
-              </div>
-              <button
-                className="relative w-10 h-5 rounded-full border border-border bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-forest-500"
-              >
-                <span
-                  className="inline-block w-3 h-3 rounded-full bg-forest-600 absolute top-1 left-1 shadow-md transition-transform"
-                />
-              </button>
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-ink">AI assistant alerts</p>
-                <p className="text-[11px] text-mute">Notify when answers are ready or sources are found.</p>
-              </div>
-              <button
-                className="relative w-10 h-5 rounded-full border border-border bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-forest-500"
-              >
-                <span
-                  className="inline-block w-3 h-3 rounded-full bg-forest-600 absolute top-1 left-1 shadow-md transition-transform"
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= Data & privacy ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <Globe className="w-5 h-5 text-forest-700" />
-            <h2 className="font-serif font-base font-bold text-ink">Data &amp; privacy</h2>
-          </div>
-          <p className="text-body-sm text-mute mb-6">
-            Control how your materials and conversations are used.
-          </p>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-ink">Use materials for AI answers</p>
-                <p className="text-[11px] text-mute">Your uploaded course materials are used only to answer your questions.</p>
-              </div>
-              <button className="relative w-10 h-5 rounded-full border border-forest-200 bg-forest-50 text-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-500">
-                <span className="inline-block w-3 h-3 rounded-full bg-white absolute top-1 left-1 shadow-sm" />
-              </button>
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-ink">Share usage data</p>
-                <p className="text-[11px] text-mute">Help improve the AI assistant with anonymized usage data.</p>
-              </div>
-              <button className="relative w-10 h-5 rounded-full border border-border bg-white focus:outline-none focus:ring-2 focus:ring-forest-500" />
-            </div>
-          </div>
-          <div className="mt-6 pt-6 border-t border-border">
-            <p className="text-[11px] text-mute">
-              Your materials are never shared with other users. Answers are grounded only in your own uploaded documents.
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= About ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <Info className="w-5 h-5 text-forest-700" />
-            <h2 className="font-serif font-base font-bold text-ink">About</h2>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink">Application</span>
-              <span className="text-mute">Academia AI</span>
-            </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink">Version</span>
-              <span className="text-mute">1.0.0</span>
-            </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink">Stack</span>
-              <span className="text-mute">MERN • Vite • Tailwind CSS</span>
-            </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-ink">AI assistant</span>
-              <span className="text-mute">RAG-powered answers with page citations</span>
-            </div>
-          </div>
-          <div className="mt-6 pt-6 border-t border-border flex items-center gap-3">
-            <a
-              href="/help"
-              className="text-xs font-medium text-forest-700 hover:text-forest-800 hover:underline flex items-center gap-1"
-            >
-              Help &amp; support <ArrowRight className="w-3 h-3" />
-            </a>
-            <a
-              href="/terms"
-              className="text-xs font-medium text-mute hover:text-ink hover:underline"
-            >
-              Terms of service
-            </a>
-            <a
-              href="/privacy"
-              className="text-xs font-medium text-mute hover:text-ink hover:underline"
-            >
-              Privacy policy
-            </a>
-          </div>
-        </div>
-      </Card>
-
-      {/* ================= Danger zone ================= */}
-      <Card>
-        <div className="p-6">
-          <div className="flex items-center gap-2 mb-6">
-            <Trash2 className="w-5 h-5 text-error-dark" />
-            <h2 className="font-serif font-base font-bold text-ink">Danger zone</h2>
-          </div>
-          <p className="text-body-sm text-mute mb-6">
-            Permanent actions. Once an account is removed, it cannot be recovered.
-          </p>
-          <div className="space-y-3">
-            <button
-              onClick={handleSwitchAccount}
-              className="w-full text-left py-3 px-4 rounded-xl border border-border bg-white text-error-dark font-medium flex items-center gap-3 hover:bg-error-light hover:border-error-light/40 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="flex-1">Sign out</span>
-              <span className="text-[10px] text-mute">End this session</span>
-            </button>
-            <button
-              onClick={handleDeleteAccount}
-              className={`w-full text-left py-3 px-4 rounded-xl border border-error-light/50 bg-white text-error-dark font-medium flex items-center gap-3 hover:bg-error-light transition-colors ${deleteConfirm ? 'ring-2 ring-error-dark animate-pulse' : ''}`}
-            >
-              <Trash2 className="w-4 h-4" />
-              <span className="flex-1">
-                {deleteConfirm ? 'Delete account (confirm again)' : 'Delete account'}
-              </span>
-              <span className="text-[10px] text-mute">Permanently remove your account</span>
-            </button>
-          </div>
-        </div>
-      </Card>
+        {section === 'privacy' && <section className="card !p-5 sm:!p-6"><div className="mb-5"><h2 className="text-base font-semibold text-ink">Privacy and participation</h2><p className="mt-1 text-xs text-mute">Your course documents and Ask AI history stay private to your account.</p></div><label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-border p-4"><span><span className="block text-sm font-medium text-ink">Join my program leaderboard</span><span className="mt-1 block text-xs leading-5 text-mute">Share a shortened name, average quiz score and quiz count with opted-in students from your university and program. Email and study materials are not shared. A minimum group of three is required.</span></span><input type="checkbox" checked={leaderboardOptIn} disabled={saving} onChange={toggleLeaderboard} className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" /></label><p className="mt-3 text-xs text-mute">Current cohort: {program || 'program not set'} · {university || 'university not set'}</p></section>}
+      </main>
     </div>
-  );
+    <Modal isOpen={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)}><form onSubmit={deleteAccount} className="modal-body"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-error-light text-error-dark"><Trash2 className="h-5 w-5" /></div><h2 className="modal-title">Delete your account?</h2><p className="mb-4 text-sm leading-6 text-mute">This action permanently removes your academic data and cannot be undone.</p><label htmlFor="delete-account-password" className="field-label">Confirm with your password</label><input id="delete-account-password" type="password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} required autoComplete="current-password" className="input-field" /><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="secondary" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</Button><Button type="submit" variant="danger" disabled={deleting}>{deleting ? 'Deleting…' : 'Permanently delete'}</Button></div></form></Modal>
+  </div>;
 }

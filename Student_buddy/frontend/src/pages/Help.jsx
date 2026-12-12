@@ -1,127 +1,39 @@
-import { Button, Card } from '../components/ui';
-import { Mail, ShieldCheck, BookOpen, ArrowUpRight } from 'lucide-react';
-
-const FAQS = [
-  {
-    q: 'How do I upload course materials?',
-    a: 'Go to Study Materials, click Upload Material, and select a PDF file. The system will process it so you can ask questions using the AI Study Assistant.',
-  },
-  {
-    q: 'How does the AI Study Assistant work?',
-    a: 'It uses Retrieval-Augmented Generation (RAG) to answer questions based on your uploaded course materials, with page references and citations.',
-  },
-  {
-    q: 'How do I create a quiz?',
-    a: 'Go to Quizzes & Exams, click Generate Quiz, select a course and number of questions, and the AI will generate a quiz from your materials.',
-  },
-  {
-    q: 'How does spaced repetition work?',
-    a: "The Revision Center tracks topics you've reviewed and schedules them for future review based on your confidence level.",
-  },
-];
+import { useCallback, useEffect, useState } from 'react';
+import { CircleHelp, LifeBuoy, MessageSquareText, Send } from 'lucide-react';
+import { Button, Spinner, useToast } from '../components/ui';
+import { supportAPI } from '../api/support';
 
 export default function Help() {
-  return (
-    <div className="page-container max-w-4xl">
-      <div className="page-header mb-8">
-        <div>
-          <h1 className="page-title">Help &amp; Support</h1>
-          <p className="page-description">
-            Answers and contact channels for Academia AI.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-9 h-9 rounded-xl bg-forest-100 text-forest-700 flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </div>
-              <h2 className="font-serif font-bold text-base text-ink">
-                Frequently Asked Questions
-              </h2>
-            </div>
-            <div className="space-y-4">
-              {FAQS.map((faq, i) => (
-                <div
-                  key={i}
-                  className="border-b border-border pb-4 last:border-0 last:pb-0"
-                >
-                  <h4 className="font-medium text-ink mb-1.5">{faq.q}</h4>
-                  <p className="text-body-sm text-mute leading-relaxed">
-                    {faq.a}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-9 h-9 rounded-xl bg-terra-100 text-terra-700 flex items-center justify-center shrink-0">
-                <Mail className="w-4 h-4" />
-              </div>
-              <h2 className="font-serif font-bold text-base text-ink">
-                Contact Support
-              </h2>
-            </div>
-            <p className="text-body-sm text-mute mb-5">
-              Having trouble? Reach out to our support team and we&apos;ll get
-              back to you shortly.
-            </p>
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-white">
-                <div className="w-8 h-8 rounded-lg bg-forest-100 text-forest-700 flex items-center justify-center shrink-0">
-                  <Mail className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-medium text-ink text-sm truncate">
-                    support@academia-ai.edu
-                  </p>
-                  <p className="text-[10px] text-mute">
-                    Typically responds within 24 hours
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-white">
-                <div className="w-8 h-8 rounded-lg bg-sage-200 text-sage-500 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-medium text-ink text-sm">Help Center</p>
-                  <p className="text-[10px] text-mute">
-                    Guides and troubleshooting
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <Card>
-        <div className="p-8 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#6366F1] text-white flex items-center justify-center font-bold text-lg mx-auto mb-4 shadow-md">
-            ?
-          </div>
-          <h3 className="font-serif font-bold text-lg text-ink mb-1.5">
-            Still need help?
-          </h3>
-          <p className="text-body-sm text-mute mb-5 max-w-md mx-auto">
-            Submit a support ticket and our team will assist you.
-          </p>
-          <Button variant="terra">
-            <span className="inline-flex items-center gap-2">
-              Submit a Ticket
-              <ArrowUpRight className="w-4 h-4" />
-            </span>
-          </Button>
-        </div>
-      </Card>
+  const [issues, setIssues] = useState([]);
+  const [category, setCategory] = useState('bug');
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const { addToast } = useToast();
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { const result = await supportAPI.listMine(); setIssues(result.data || []); }
+    catch (err) { setError(err.response?.data?.message || 'Your support history could not be loaded.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const submit = async (event) => {
+    event.preventDefault(); setSending(true);
+    try {
+      await supportAPI.create({ category, subject, message });
+      setSubject(''); setMessage(''); await load(); addToast('Your report was sent to the support queue.', 'success');
+    } catch (err) { addToast(err.response?.data?.message || 'Could not send your report.', 'error'); }
+    finally { setSending(false); }
+  };
+  return <div className="page-container max-w-5xl">
+    <header className="page-header"><div><p className="text-xs font-medium uppercase tracking-[0.12em] text-mute">Support</p><h1 className="page-title mt-1">Help &amp; feedback</h1><p className="page-description">Report a problem, ask about your account, or suggest an improvement.</p></div></header>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(280px,.9fr)]">
+      <section className="card !p-5 sm:!p-6"><div className="mb-5 flex items-center gap-2"><MessageSquareText className="h-4 w-4 text-forest-700" /><h2 className="text-sm font-semibold text-ink">Send a support report</h2></div><form onSubmit={submit} className="space-y-4"><div><label className="field-label" htmlFor="support-category">Category</label><select id="support-category" value={category} onChange={(event) => setCategory(event.target.value)} className="input-field"><option value="bug">Report a bug</option><option value="account">Account help</option><option value="ai-answer">AI answer or citation</option><option value="suggestion">Suggest a feature</option><option value="other">Other</option></select></div><div><label className="field-label" htmlFor="support-subject">Subject</label><input id="support-subject" value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={120} required className="input-field" placeholder="A short description" /></div><div><label className="field-label" htmlFor="support-message">Details</label><textarea id="support-message" value={message} onChange={(event) => setMessage(event.target.value)} minLength={10} maxLength={3000} rows={6} required className="input-field resize-y" placeholder="Tell us what happened and what you expected." /><p className="mt-1 text-right text-[10px] text-mute">{message.length}/3000</p></div><Button type="submit" disabled={sending || !subject.trim() || message.trim().length < 10}>{sending ? <><Spinner size="h-4 w-4" />Sending…</> : <><Send className="mr-2 h-4 w-4" />Send report</>}</Button></form></section>
+      <section className="space-y-4"><div className="card !p-5"><div className="mb-3 flex items-center gap-2"><CircleHelp className="h-4 w-4 text-forest-700" /><h2 className="text-sm font-semibold text-ink">Quick guidance</h2></div><ul className="space-y-3 text-sm leading-5 text-mute"><li><span className="font-medium text-ink">Course answers:</span> select the relevant PDFs in Ask AI; page references come from extracted PDF text.</li><li><span className="font-medium text-ink">Scanned slides:</span> image-only PDFs need OCR, which is not yet enabled.</li><li><span className="font-medium text-ink">Study data:</span> progress and revision indicators use your recorded tasks, quiz results and syllabus.</li><li><span className="font-medium text-ink">Password:</span> signed-in users can change a password in Settings.</li></ul></div>
+        <div className="card !p-5"><div className="mb-3 flex items-center gap-2"><LifeBuoy className="h-4 w-4 text-forest-700" /><h2 className="text-sm font-semibold text-ink">Your reports</h2></div>{loading ? <div className="flex justify-center py-5"><Spinner /></div> : error ? <p role="alert" className="text-xs text-error-text">{error}</p> : issues.length ? <div className="space-y-2">{issues.slice(0, 8).map((issue) => <article key={issue._id} className="rounded-xl border border-border p-3"><div className="flex items-start justify-between gap-2"><h3 className="text-xs font-medium text-ink">{issue.subject}</h3><span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] capitalize text-slate-600">{issue.status}</span></div><p className="mt-1 line-clamp-2 text-[11px] leading-4 text-mute">{issue.message}</p><p className="mt-2 text-[10px] text-mute">{new Date(issue.createdAt).toLocaleDateString()}</p></article>)}</div> : <p className="text-xs leading-5 text-mute">No reports yet. Submitted issues appear here so you can follow their status.</p>}</div>
+      </section>
     </div>
-  );
+  </div>;
 }

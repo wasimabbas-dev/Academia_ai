@@ -1,6 +1,7 @@
-# Project file tree
+# Academia AI — File Tree
 
-> Generated from the project workspace. `.git`, `node_modules`, `dist`, and `build` are omitted.
+> Generated from the workspace. `.git`, `node_modules`, `dist`, and build output are omitted.
+> Read [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) first for scope, known gaps, and current verification.
 
 ```text
 Full project FYP/
@@ -10,16 +11,24 @@ Full project FYP/
 │   │   │   ├── config/
 │   │   │   │   └── db.js
 │   │   │   ├── controllers/
+│   │   │   │   ├── adminController.js
 │   │   │   │   ├── authController.js
 │   │   │   │   ├── courseController.js
 │   │   │   │   ├── dashboardController.js
+│   │   │   │   ├── leaderboardController.js
 │   │   │   │   ├── materialController.js
+│   │   │   │   ├── notificationController.js
+│   │   │   │   ├── progressController.js
 │   │   │   │   ├── quizController.js
 │   │   │   │   ├── ragController.js
+│   │   │   │   ├── revisionController.js
+│   │   │   │   ├── studyPlanController.js
+│   │   │   │   ├── supportController.js
 │   │   │   │   ├── syllabusController.js
 │   │   │   │   ├── taskController.js
 │   │   │   │   └── timetableController.js
 │   │   │   ├── middleware/
+│   │   │   │   ├── admin.js
 │   │   │   │   ├── auth.js
 │   │   │   │   ├── errorHandler.js
 │   │   │   │   ├── security.js
@@ -29,18 +38,29 @@ Full project FYP/
 │   │   │   │   ├── Course.js
 │   │   │   │   ├── Material.js
 │   │   │   │   ├── MaterialFile.js
+│   │   │   │   ├── Notification.js
 │   │   │   │   ├── Quiz.js
+│   │   │   │   ├── RevisionRecord.js
+│   │   │   │   ├── StudyPlan.js
+│   │   │   │   ├── SupportIssue.js
 │   │   │   │   ├── Syllabus.js
 │   │   │   │   ├── Task.js
 │   │   │   │   ├── Timetable.js
 │   │   │   │   └── User.js
 │   │   │   ├── routes/
+│   │   │   │   ├── admin.js
 │   │   │   │   ├── auth.js
 │   │   │   │   ├── course.js
 │   │   │   │   ├── dashboard.js
+│   │   │   │   ├── leaderboard.js
 │   │   │   │   ├── material.js
+│   │   │   │   ├── notification.js
+│   │   │   │   ├── progress.js
 │   │   │   │   ├── quiz.js
 │   │   │   │   ├── rag.js
+│   │   │   │   ├── revision.js
+│   │   │   │   ├── studyPlan.js
+│   │   │   │   ├── support.js
 │   │   │   │   ├── syllabus.js
 │   │   │   │   ├── task.js
 │   │   │   │   └── timetable.js
@@ -60,13 +80,19 @@ Full project FYP/
 │   │   │   └── favicon.svg
 │   │   ├── src/
 │   │   │   ├── api/
+│   │   │   │   ├── admin.js
 │   │   │   │   ├── auth.js
 │   │   │   │   ├── axios.js
 │   │   │   │   ├── courses.js
 │   │   │   │   ├── dashboard.js
 │   │   │   │   ├── materials.js
+│   │   │   │   ├── notifications.js
+│   │   │   │   ├── progress.js
 │   │   │   │   ├── quizzes.js
 │   │   │   │   ├── rag.js
+│   │   │   │   ├── revision.js
+│   │   │   │   ├── studyPlans.js
+│   │   │   │   ├── support.js
 │   │   │   │   ├── syllabus.js
 │   │   │   │   ├── tasks.js
 │   │   │   │   └── timetable.js
@@ -137,11 +163,13 @@ Full project FYP/
 │   │   │   │   │   ├── QuizAttempt.jsx
 │   │   │   │   │   ├── QuizResults.jsx
 │   │   │   │   │   └── QuizzesList.jsx
+│   │   │   │   ├── Admin.jsx
 │   │   │   │   ├── AskAI_backup.jsx
 │   │   │   │   ├── AskAI_new.txt
 │   │   │   │   ├── AskAI.jsx
 │   │   │   │   ├── Dashboard.jsx
 │   │   │   │   ├── Help.jsx
+│   │   │   │   ├── Leaderboard.jsx
 │   │   │   │   ├── Notifications.jsx
 │   │   │   │   ├── Progress.jsx
 │   │   │   │   ├── RevisionCenter.jsx
@@ -177,8 +205,9 @@ Full project FYP/
 │   ├── project.md
 │   ├── server2.err
 │   └── server2.out
-├── .gitignore
+├── FILE_TREE.md
+├── PROJECT_HANDOFF.md
+├── README_ATLAS_SETUP.md
 ├── prompt.md
-└── README_ATLAS_SETUP.md
+└── .gitignore
 ```
-

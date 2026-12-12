@@ -7,4 +7,5 @@ export const materialAPI = {
   }),
   openFile: (id) => api.get(`/materials/${id}/file`, { responseType: 'blob' }),
   getText: (id) => api.get(`/materials/${id}/text`),
+  delete: (id) => api.delete(`/materials/${id}`),
 };

@@ -1,16 +1,18 @@
-import { Menu, Search, User, X, ChevronDown } from 'lucide-react';
+import { Menu, Search, User, X, ChevronDown, Bell, CheckCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { courseAPI } from '../../api/courses';
 import { taskAPI } from '../../api/tasks';
 import { materialAPI } from '../../api/materials';
 import { quizAPI } from '../../api/quizzes';
+import { notificationAPI } from '../../api/notifications';
 
 const pageTitles = {
   '/': 'Dashboard', '/courses': 'Courses', '/tasks': 'Assignments & exams', '/assignments': 'Assignments & exams',
   '/timetable': 'Timetable', '/syllabus': 'Syllabus', '/materials': 'Study materials', '/materials/upload': 'Upload material',
   '/ask': 'Ask AI', '/quizzes': 'Practice quizzes', '/settings': 'Settings', '/help': 'Help & support',
   '/study-planner': 'Study planner', '/revision': 'Revision center', '/progress': 'Progress', '/notifications': 'Notifications',
+  '/leaderboard': 'Class leaderboard', '/admin': 'Administration',
 };
 
 export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
@@ -19,6 +21,9 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
   const [query, setQuery] = useState('');
   const [records, setRecords] = useState([]);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const title = pageTitles[location.pathname]
     || (location.pathname.startsWith('/courses/') ? 'Course details' : location.pathname.startsWith('/quizzes/') ? 'Quiz' : 'Academia AI');
 
@@ -40,6 +45,37 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshNotifications = async () => {
+      try {
+        const { data } = await notificationAPI.list();
+        if (active) { setNotifications(data.items || []); setUnreadCount(data.unreadCount || 0); }
+      } catch { /* Keep the workspace usable while notifications are unavailable. */ }
+    };
+    refreshNotifications();
+    const timer = window.setInterval(refreshNotifications, 5 * 60 * 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id]);
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await notificationAPI.markAllRead();
+      setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
+      setUnreadCount(0);
+    } catch { /* The notifications page will show an actionable error if this persists. */ }
+  };
+
+  const openNotification = async (item) => {
+    if (!item.readAt) {
+      try { await notificationAPI.markRead(item._id); } catch { /* Navigate even if marking read fails. */ }
+    }
+    setNotifications((items) => items.map((notification) => notification._id === item._id ? { ...notification, readAt: new Date().toISOString() } : notification));
+    setUnreadCount((count) => Math.max(0, count - (item.readAt ? 0 : 1)));
+    setNotificationOpen(false);
+    navigate(item.link || '/notifications');
+  };
 
   const results = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -64,6 +100,17 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
         </div>}
       </div>
 
+      <div className="relative">
+        <button type="button" onClick={() => setNotificationOpen((value) => !value)} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={notificationOpen} className="relative rounded-xl p-2.5 text-slate-500 hover:bg-slate-50 hover:text-ink">
+          <Bell className="h-5 w-5" />
+          {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[9px] font-semibold text-white">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+        </button>
+        {notificationOpen && <div className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3"><div><p className="text-sm font-semibold text-ink">Notifications</p><p className="text-[11px] text-mute">{unreadCount ? `${unreadCount} unread` : 'You’re all caught up'}</p></div>{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-forest-700 hover:bg-forest-50"><CheckCheck className="h-3.5 w-3.5" />Mark all read</button>}</div>
+          <div className="max-h-80 overflow-y-auto p-1.5">{notifications.slice(0, 7).length ? notifications.slice(0, 7).map((item) => <button key={item._id} type="button" onClick={() => openNotification(item)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-slate-300' : 'bg-blue-600'}`} /><span className="min-w-0"><span className="block truncate text-xs font-medium text-ink">{item.title}</span><span className="mt-0.5 line-clamp-2 block text-[11px] leading-4 text-mute">{item.message}</span></span></button>) : <p className="px-4 py-8 text-center text-xs text-mute">No reminders yet. Add a deadline or study plan to see them here.</p>}</div>
+          <button type="button" onClick={() => { setNotificationOpen(false); navigate('/notifications'); }} className="w-full border-t border-border px-4 py-3 text-center text-xs font-medium text-forest-700 hover:bg-slate-50">View all notifications</button>
+        </div>}
+      </div>
       <div className="relative hidden sm:block">
         <button type="button" onClick={() => setProfileOpen((value) => !value)} aria-label="Open account menu" className="flex items-center gap-2 rounded-xl p-1.5 hover:bg-slate-50">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">{user?.name?.charAt(0)?.toUpperCase() || <User className="w-4 h-4" />}</span>

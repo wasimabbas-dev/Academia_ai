@@ -11,6 +11,8 @@ module.exports = async (req, res, next) => {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const user = await User.findById(decoded.id).select('-password');
         if (!user) return res.status(401).json({ message: 'User not found' });
+        if (user.status === 'suspended') return res.status(403).json({ message: 'This account is suspended.' });
+        if ((decoded.tokenVersion || 0) !== (user.tokenVersion || 0)) return res.status(401).json({ message: 'Session expired. Please sign in again.' });
 
         req.user = user;
         next();

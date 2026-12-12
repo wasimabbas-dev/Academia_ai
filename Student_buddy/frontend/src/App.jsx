@@ -25,6 +25,8 @@ import RevisionCenter from './pages/RevisionCenter';
 import Progress from './pages/Progress';
 import Notifications from './pages/Notifications';
 import Help from './pages/Help';
+import Leaderboard from './pages/Leaderboard';
+import Admin from './pages/Admin';
 
 // Auth pages
 import Login from './pages/auth/Login';
@@ -75,6 +77,8 @@ function App() {
         <Route path="/revision" element={<RevisionCenter />} />
         <Route path="/progress" element={<Progress />} />
         <Route path="/notifications" element={<Notifications />} />
+        <Route path="/leaderboard" element={<Leaderboard />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="/help" element={<Help />} />
       </Route>
 

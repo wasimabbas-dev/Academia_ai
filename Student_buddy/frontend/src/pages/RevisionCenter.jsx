@@ -1,247 +1,60 @@
-import { useState } from 'react';
-import { Clock, CheckCircle2, RefreshCw, BookOpen } from 'lucide-react';
-import { Card, Button, Badge, ProgressBar } from '../components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { BookOpen, CheckCircle2, Clock3, Repeat2, Sparkles } from 'lucide-react';
+import { Badge, Button, EmptyState, ProgressBar, Spinner, useToast } from '../components/ui';
+import { revisionAPI } from '../api/revision';
 
-const DUE_TOPICS = [
-  {
-    id: 1,
-    topic: 'Photosynthesis',
-    course: 'Biology 101',
-    lastReviewed: '3 days ago',
-    nextReview: 'Today',
-    difficulty: 'medium',
-    confidence: 65,
-  },
-  {
-    id: 2,
-    topic: "Newton's Laws",
-    course: 'Physics 201',
-    lastReviewed: '5 days ago',
-    nextReview: 'Today',
-    difficulty: 'hard',
-    confidence: 40,
-  },
-  {
-    id: 3,
-    topic: 'Calculus Derivatives',
-    course: 'Math 301',
-    lastReviewed: '1 week ago',
-    nextReview: 'Tomorrow',
-    difficulty: 'hard',
-    confidence: 55,
-  },
+const grades = [
+  { value: 'again', label: 'Again' },
+  { value: 'hard', label: 'Hard' },
+  { value: 'good', label: 'Good' },
+  { value: 'easy', label: 'Easy' },
 ];
 
-const difficultyVariant = (d) =>
-  d === 'hard' ? 'error' : d === 'medium' ? 'warning' : 'default';
-
 export default function RevisionCenter() {
-  const [mode, setMode] = useState('due');
+  const [records, setRecords] = useState([]);
+  const [filter, setFilter] = useState('due');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeId, setActiveId] = useState('');
+  const { addToast } = useToast();
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { const response = await revisionAPI.list(); setRecords(response.data || []); }
+    catch (err) { setError(err.response?.data?.message || 'Revision topics could not be loaded.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const due = useMemo(() => records.filter((record) => record.isDue), [records]);
+  const visible = filter === 'due' ? due : records;
+  const assessed = records.filter((record) => record.quizAttempts > 0);
+  const average = assessed.length ? Math.round(assessed.reduce((sum, record) => sum + record.confidence, 0) / assessed.length) : null;
+
+  const markReviewed = async (record, grade) => {
+    setActiveId(record._id);
+    try { await revisionAPI.review(record._id, grade); await load(); addToast('Review saved. Your next review date was updated.', 'success'); }
+    catch (err) { addToast(err.response?.data?.message || 'Could not save this review.', 'error'); }
+    finally { setActiveId(''); }
+  };
 
   return (
     <div className="page-container max-w-5xl">
-      <div className="page-header mb-8">
-        <div>
-          <h1 className="page-title">Revision Center</h1>
-          <p className="page-description">
-            Spaced repetition to strengthen topics you need to review.
-          </p>
-        </div>
-        <Button variant="secondary" onClick={() => {}}>
-          <span className="flex items-center gap-2">
-            <RefreshCw className="w-4 h-4" />
-            Refresh Schedule
-          </span>
-        </Button>
-      </div>
-
-      <div className="stats-grid mb-8">
-        <div className="card p-5 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-              Due Today
-            </p>
-            <p className="font-serif text-2xl font-bold text-ink mt-1">
-              {DUE_TOPICS.filter((t) => t.nextReview === 'Today').length}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-error-light text-error-dark flex items-center justify-center">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
-        <div className="card p-5 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-              Upcoming
-            </p>
-            <p className="font-serif text-2xl font-bold text-ink mt-1">
-              {DUE_TOPICS.filter((t) => t.nextReview !== 'Today').length}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-warning-light text-warning-text flex items-center justify-center">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
-        <div className="card p-5 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-              Reviewed
-            </p>
-            <p className="font-serif text-2xl font-bold text-ink mt-1">2</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-success-light text-success-text flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-        <div className="card p-5 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-              Avg. Recall
-            </p>
-            <p className="font-serif text-2xl font-bold text-ink mt-1">78%</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-forest-100 text-forest-700 flex items-center justify-center">
-            <BookOpen className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-forest-700" />
-          <h2 className="font-serif font-bold text-lg text-ink">
-            Due for Revision
-          </h2>
-        </div>
-        <div className="inline-flex p-1 gap-1 rounded-xl bg-white border border-border shadow-sm">
-          <button
-            type="button"
-            onClick={() => setMode('due')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              mode === 'due'
-                ? 'bg-forest-700 text-white shadow-sm'
-                : 'text-mute hover:text-ink hover:bg-forest-50'
-            }`}
-          >
-            Due
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('reviewed')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              mode === 'reviewed'
-                ? 'bg-forest-700 text-white shadow-sm'
-                : 'text-mute hover:text-ink hover:bg-forest-50'
-            }`}
-          >
-            Reviewed
-          </button>
-        </div>
-      </div>
-
-      {mode === 'due' ? (
-        <div className="space-y-3">
-          {DUE_TOPICS.map((topic) => (
-            <div key={topic.id} className="card !p-4 sm:!p-5">
-              <div className="flex items-start justify-between gap-4 flex-col sm:flex-row">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-2 flex-wrap">
-                    <Badge variant={difficultyVariant(topic.difficulty)}>
-                      {topic.difficulty}
-                    </Badge>
-                    <Badge variant="terra">{topic.course}</Badge>
-                  </div>
-                  <h3 className="font-bold text-ink">{topic.topic}</h3>
-                  <p className="text-[12px] text-mute mt-1">
-                    Last reviewed {topic.lastReviewed} • Next review{' '}
-                    {topic.nextReview}
-                  </p>
-                  <div className="mt-3">
-                    <div className="flex justify-between text-[10px] font-semibold text-mute mb-1.5">
-                      <span>Confidence</span>
-                      <span className="text-ink">{topic.confidence}%</span>
-                    </div>
-                    <ProgressBar percentage={topic.confidence} />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto sm:pt-1">
-                  <span
-                    className={`text-[10px] font-bold px-2 py-1 rounded-full ${
-                      topic.confidence < 50
-                        ? 'bg-error-light text-error-text'
-                        : 'bg-success-light text-success-text'
-                    }`}
-                  >
-                    {topic.confidence < 50 ? 'Needs work' : 'On track'}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {}}
-                    aria-label={`Mark ${topic.topic} as reviewed`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="card !p-4 sm:!p-5">
-            <div className="flex items-start justify-between gap-4 flex-col sm:flex-row">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <Badge variant="success">Reviewed</Badge>
-                  <Badge variant="terra">Biology 101</Badge>
-                </div>
-                <h3 className="font-bold text-ink">Cell Structure</h3>
-                <p className="text-[12px] text-mute mt-1">
-                  Reviewed 2 days ago
-                </p>
-                <div className="mt-3">
-                  <div className="flex justify-between text-[10px] font-semibold text-mute mb-1.5">
-                    <span>Score</span>
-                    <span className="text-ink">85%</span>
-                  </div>
-                  <ProgressBar
-                    percentage={85}
-                    className="progress-bar-success"
-                  />
-                </div>
-              </div>
-              <span className="text-[10px] font-bold text-success-text self-end sm:self-start shrink-0">
-                Mastered
-              </span>
-            </div>
-          </div>
-
-          <div className="card !p-4 sm:!p-5">
-            <div className="flex items-start justify-between gap-4 flex-col sm:flex-row">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <Badge variant="success">Reviewed</Badge>
-                  <Badge variant="terra">Chemistry 101</Badge>
-                </div>
-                <h3 className="font-bold text-ink">Periodic Table</h3>
-                <p className="text-[12px] text-mute mt-1">
-                  Reviewed 4 days ago
-                </p>
-                <div className="mt-3">
-                  <div className="flex justify-between text-[10px] font-semibold text-mute mb-1.5">
-                    <span>Score</span>
-                    <span className="text-ink">72%</span>
-                  </div>
-                  <ProgressBar percentage={72} />
-                </div>
-              </div>
-              <span className="text-[10px] font-bold text-warning-text self-end sm:self-start shrink-0">
-                Needs review
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      <header className="page-header"><div><p className="text-xs font-medium uppercase tracking-[0.12em] text-mute">Recall practice</p><h1 className="page-title mt-1">Revision center</h1><p className="page-description">Review topics on a spaced schedule. Your confidence is an estimate based on your quiz and recall history.</p></div><Link to="/syllabus" className="btn-secondary !px-4 !py-2.5 text-sm">Manage syllabus</Link></header>
+      <section className="mb-6 grid gap-3 sm:grid-cols-3">
+        <div className="card !p-4"><p className="text-xs text-mute">Due for review</p><p className="mt-1 text-2xl font-semibold text-ink">{due.length}</p></div>
+        <div className="card !p-4"><p className="text-xs text-mute">Topics assessed</p><p className="mt-1 text-2xl font-semibold text-ink">{assessed.length}<span className="ml-1 text-sm font-normal text-mute">/ {records.length}</span></p></div>
+        <div className="card !p-4"><p className="text-xs text-mute">Average recall estimate</p><p className="mt-1 text-2xl font-semibold text-ink">{average === null ? '—' : average + '%'}</p></div>
+      </section>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Repeat2 className="h-4 w-4 text-forest-700" /><h2 className="text-base font-semibold text-ink">{filter === 'due' ? 'Due now' : 'All syllabus topics'}</h2></div><div className="inline-flex rounded-xl border border-border bg-white p-1"><button type="button" aria-pressed={filter === 'due'} onClick={() => setFilter('due')} className={'rounded-lg px-3 py-1.5 text-xs font-medium ' + (filter === 'due' ? 'bg-forest-700 text-white' : 'text-mute hover:bg-forest-50')}>Due ({due.length})</button><button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')} className={'rounded-lg px-3 py-1.5 text-xs font-medium ' + (filter === 'all' ? 'bg-forest-700 text-white' : 'text-mute hover:bg-forest-50')}>All topics</button></div></div>
+      {loading ? <div className="flex min-h-64 items-center justify-center"><Spinner size="h-8 w-8" /></div>
+        : error ? <section role="alert" className="rounded-xl border border-error-light bg-error-light/50 p-4 text-sm text-error-text">{error}<Button className="ml-3" variant="secondary" onClick={load}>Retry</Button></section>
+          : !records.length ? <EmptyState title="Add syllabus topics to start revision" subtitle="Your review list is built from your own course outlines. Quiz results will help estimate which topics need more practice." action={{ label: 'Open syllabus', onClick: () => { window.location.href = '/syllabus'; } }} icon={<BookOpen className="h-10 w-10 text-forest-700" />} />
+            : !visible.length ? <EmptyState title="Nothing due right now" subtitle="Your next reviews will appear here when their schedule arrives. You can still inspect all topics." action={{ label: 'View all topics', onClick: () => setFilter('all') }} icon={<CheckCircle2 className="h-10 w-10 text-success-text" />} />
+              : <div className="space-y-3">{visible.map((record) => <article key={record._id} className="card !p-4 sm:!p-5"><div className="flex flex-col gap-4 sm:flex-row sm:items-center"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-700"><BookOpen className="h-5 w-5" /></div><div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-ink">{record.topic}</h3><Badge variant={record.isWeak ? 'warning' : record.quizAttempts ? 'success' : 'default'}>{record.confidenceLabel}</Badge></div><p className="text-xs text-mute">{record.course?.title || 'Course'}{record.course?.code ? ' · ' + record.course.code : ''}</p><div className="mt-3 flex items-center gap-3">{record.quizAttempts > 0 ? <><div className="max-w-36 flex-1"><ProgressBar percentage={record.confidence} /></div><span className="text-[11px] text-mute">{record.confidence}% estimate</span></> : <span className="text-[11px] text-mute">Take a tagged quiz to establish a starting estimate.</span>}</div><p className="mt-2 flex items-center gap-1 text-[11px] text-mute"><Clock3 className="h-3.5 w-3.5" />{record.lastReviewedAt ? 'Last reviewed ' + new Date(record.lastReviewedAt).toLocaleDateString() : 'Not reviewed yet'} · Next {new Date(record.nextReviewAt).toLocaleDateString()}</p></div></div>
+                {record.isDue && <div className="mt-4 border-t border-border pt-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-ink"><Sparkles className="h-3.5 w-3.5 text-forest-700" />How well could you recall this?</p><div className="flex flex-wrap gap-2">{grades.map((grade) => <Button key={grade.value} variant={grade.value === 'good' ? 'primary' : 'secondary'} disabled={activeId === record._id} onClick={() => markReviewed(record, grade.value)}>{grade.label}</Button>)}</div></div>}</article>)}</div>}
+      <p className="mt-5 text-xs leading-5 text-mute">Intervals use a transparent rule: “Again” schedules tomorrow; “Hard,” “Good,” and “Easy” extend the interval. Quiz accuracy can also adjust confidence and the next review date.</p>
     </div>
   );
 }

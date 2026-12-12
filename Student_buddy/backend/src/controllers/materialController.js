@@ -168,3 +168,21 @@ exports.getMaterialText = async (req, res, next) => {
         res.json({ fileName: material.fileName, text: material.extractedText || '', pageCount: material.pageCount || 0 });
     } catch (err) { next(err); }
 };
+
+exports.deleteMaterial = async (req, res, next) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid material ID.' });
+        const material = await Material.findOneAndDelete({ _id: req.params.id, user: req.user._id });
+        if (!material) return res.status(404).json({ message: 'Material not found.' });
+        await MaterialFile.deleteOne({ material: material._id, user: req.user._id });
+        const [remainingCount, remainingChunks] = await Promise.all([
+            Material.countDocuments({ user: req.user._id, course: material.course }),
+            Material.aggregate([{ $match: { user: req.user._id, course: material.course } }, { $group: { _id: null, total: { $sum: '$chunkCount' } } }]),
+        ]);
+        await Course.updateOne({ _id: material.course, user: req.user._id }, {
+            $pull: { materials: material._id },
+            $set: { materialCount: remainingCount, chunkCount: remainingChunks[0]?.total || 0 },
+        });
+        res.json({ message: 'Study material deleted.' });
+    } catch (err) { next(err); }
+};

@@ -8,7 +8,7 @@ import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
 
-export default function CourseForm({ onSuccess }) {
+export default function CourseForm({ onSuccess, initialData = null }) {
   const { addToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,14 +18,15 @@ export default function CourseForm({ onSuccess }) {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(courseSchema),
-    defaultValues: { title: '', code: '', instructor: '' },
+    defaultValues: { title: initialData?.title || '', code: initialData?.code || '', instructor: initialData?.instructor || '' },
   });
 
   const onSubmit = async (data) => {
     setSubmitting(true);
     try {
-      await courseAPI.create(data);
-      addToast('Course created successfully', 'success');
+      if (initialData?._id) await courseAPI.update(initialData._id, data);
+      else await courseAPI.create(data);
+      addToast(initialData?._id ? 'Course updated successfully' : 'Course created successfully', 'success');
       onSuccess();
     } catch (err) {
       addToast(
@@ -65,7 +66,7 @@ export default function CourseForm({ onSuccess }) {
               Creating…
             </span>
           ) : (
-            'Create Course'
+            initialData?._id ? 'Save changes' : 'Create Course'
           )}
         </Button>
       </div>

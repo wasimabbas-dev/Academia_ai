@@ -24,6 +24,7 @@ export default function QuizAttempt() {
   const [answers, setAnswers] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [isRetaking, setIsRetaking] = useState(false);
 
   if (loading) {
     return (
@@ -180,7 +181,7 @@ export default function QuizAttempt() {
   }
 
   // ---------- completed ----------
-  if (quiz.status === 'completed') {
+  if (quiz.status === 'completed' && !isRetaking) {
     return (
       <div className="page-container max-w-2xl">
         <div className="page-header mb-6">
@@ -216,6 +217,9 @@ export default function QuizAttempt() {
             >
               Back to Quizzes
             </Link>
+            <Button variant="secondary" onClick={() => { setAnswers({}); setIsRetaking(true); }}>
+              <RefreshCw className="mr-2 h-4 w-4" />Retake quiz
+            </Button>
           </div>
         </div>
       </div>
@@ -277,7 +281,7 @@ export default function QuizAttempt() {
         <div className="min-w-0">
           <h1 className="page-title truncate">{quiz.title}</h1>
           <p className="page-description">
-            Answer all {questions.length} questions to submit.
+            {isRetaking ? 'Retake the quiz to practice again.' : 'Answer all ' + questions.length + ' questions to submit.'}
           </p>
         </div>
         <div className="shrink-0">

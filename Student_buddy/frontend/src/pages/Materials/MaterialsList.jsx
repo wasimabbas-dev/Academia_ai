@@ -10,7 +10,7 @@ import { materialAPI } from '../../api/materials';
 import { useToast } from '../../components/ui/Toast';
 
 export default function MaterialsList() {
-  const { data, loading, error } = useMaterials();
+  const { data, loading, error, refetch } = useMaterials();
   const { data: courses } = useCourses();
   const [search, setSearch] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
@@ -21,6 +21,8 @@ export default function MaterialsList() {
   const [previewError, setPreviewError] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [openingId, setOpeningId] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const { addToast } = useToast();
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
@@ -58,6 +60,18 @@ export default function MaterialsList() {
       setPreviewLoading(false);
       setOpeningId('');
     }
+  };
+
+  const deleteMaterial = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await materialAPI.delete(deleteTarget._id);
+      setDeleteTarget(null);
+      await refetch();
+      addToast('Study material deleted.', 'success');
+    } catch (err) { addToast(err.response?.data?.message || 'Could not delete this material.', 'error'); }
+    finally { setDeleting(false); }
   };
 
   if (loading) {
@@ -193,7 +207,7 @@ export default function MaterialsList() {
         return (
           <div className="card-grid">
             {visible.map((material) => (
-              <MaterialCard key={material._id} material={material} onOpen={openMaterial} opening={openingId === material._id} />
+              <MaterialCard key={material._id} material={material} onOpen={openMaterial} onDelete={setDeleteTarget} opening={openingId === material._id} />
             ))}
           </div>
         );
@@ -222,6 +236,9 @@ export default function MaterialsList() {
             <div className="h-[45vh] flex items-center justify-center text-center"><p className="max-w-md text-sm text-error-text">{previewError || 'Unable to load this file.'}</p></div>
           )}
         </div>
+      </Modal>
+      <Modal isOpen={Boolean(deleteTarget)} onClose={() => !deleting && setDeleteTarget(null)}>
+        <div className="p-6 sm:p-7"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-error-light text-error-dark"><FileText className="h-5 w-5" /></div><h2 className="text-xl font-semibold text-ink">Delete this PDF?</h2><p className="mt-2 break-words text-sm text-mute">{deleteTarget?.fileName} and its stored source text will be removed from this course.</p><div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button variant="danger" disabled={deleting} onClick={deleteMaterial}>{deleting ? 'Deleting…' : 'Delete material'}</Button></div></div>
       </Modal>
     </div>
   );

@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { Activity, BookOpen, CalendarDays, ChevronLeft, ClipboardList, FileText, GraduationCap, HelpCircle, LayoutDashboard, LogOut, Settings, Sparkles } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, CalendarDays, CalendarCheck2, ChevronLeft, ClipboardList, FileText, GraduationCap, HelpCircle, LayoutDashboard, LogOut, Repeat2, Settings, Sparkles, Trophy, Shield } from 'lucide-react';
 
 const navGroups = [
   {
@@ -14,18 +14,26 @@ const navGroups = [
       { path: '/materials', label: 'Study materials', icon: FileText },
     ],
   },
-  {
-    label: 'Study tools',
-    items: [
-      { path: '/quizzes', label: 'Practice quizzes', icon: GraduationCap },
-      { path: '/ask', label: 'Ask AI', icon: Sparkles, featured: true },
-    ],
-  },
 ];
 
 export default function Sidebar({ isOpen, setIsOpen }) {
   const location = useLocation();
   const { user, logout } = useAuth();
+  const groups = [
+    ...navGroups,
+    { label: 'Study tools', items: [
+      { path: '/ask', label: 'Ask AI', icon: Sparkles, featured: true },
+      { path: '/study-planner', label: 'Study planner', icon: CalendarCheck2 },
+      { path: '/quizzes', label: 'Practice quizzes', icon: GraduationCap },
+      { path: '/revision', label: 'Revision center', icon: Repeat2 },
+    ] },
+    { label: 'Insights', items: [
+      { path: '/progress', label: 'Progress reports', icon: BarChart3 },
+      { path: '/notifications', label: 'Notifications', icon: Activity },
+      { path: '/leaderboard', label: 'Class leaderboard', icon: Trophy },
+    ] },
+    ...(user?.role === 'admin' ? [{ label: 'Administration', items: [{ path: '/admin', label: 'Admin console', icon: Shield }] }] : []),
+  ];
   const closeMobile = () => setIsOpen(false);
   const isActive = (item) => item.exact
     ? location.pathname === item.path
@@ -49,7 +57,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
         </div>
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-3" aria-label="Main navigation">
-          {navGroups.map((group) => (
+          {groups.map((group) => (
             <section key={group.label}>
               <h2 className="px-3 mb-2 text-[11px] font-medium text-mute">{group.label}</h2>
               <div className="space-y-1">

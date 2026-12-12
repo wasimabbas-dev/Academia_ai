@@ -5,6 +5,18 @@ const userSchema = new mongoose.Schema({
     email: { type: String, required: true, unique: true, lowercase: true },
     password: { type: String, required: true },
     role: { type: String, enum: ['student', 'admin'], default: 'student' },
+    status: { type: String, enum: ['active', 'suspended'], default: 'active' },
+    tokenVersion: { type: Number, default: 0 },
+    studentId: { type: String, trim: true, maxlength: 40, default: '' },
+    university: { type: String, trim: true, maxlength: 120, default: '' },
+    program: { type: String, trim: true, maxlength: 120, default: '' },
+    bio: { type: String, trim: true, maxlength: 500, default: '' },
+    leaderboardOptIn: { type: Boolean, default: false },
+    notificationPreferences: {
+        deadlines: { type: Boolean, default: true },
+        studySessions: { type: Boolean, default: true },
+        revisions: { type: Boolean, default: true },
+    },
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);

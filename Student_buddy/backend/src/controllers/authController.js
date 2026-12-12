@@ -2,9 +2,28 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const mongoose = require('mongoose');
+const Course = require('../models/Course');
+const Task = require('../models/Task');
+const Quiz = require('../models/Quiz');
+const Material = require('../models/Material');
+const MaterialFile = require('../models/MaterialFile');
+const Timetable = require('../models/Timetable');
+const Syllabus = require('../models/Syllabus');
+const Chat = require('../models/Chat');
+const StudyPlan = require('../models/StudyPlan');
+const RevisionRecord = require('../models/RevisionRecord');
+const Notification = require('../models/Notification');
+const SupportIssue = require('../models/SupportIssue');
 
-const signToken = (id) =>
-    jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+const signToken = (user) =>
+    jwt.sign({ id: user._id, tokenVersion: user.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
+
+const publicUser = (user) => ({
+    id: user._id, name: user.name, email: user.email, role: user.role,
+    studentId: user.studentId || '', university: user.university || '', program: user.program || '',
+    bio: user.bio || '', leaderboardOptIn: Boolean(user.leaderboardOptIn),
+    notificationPreferences: user.notificationPreferences || {},
+});
 
 const requireDb = (res) => {
     const state = mongoose.connection.readyState;
@@ -44,8 +63,8 @@ exports.register = async (req, res, next) => {
         const user = await User.create({ name: cleanName, email: normalizedEmail, password: hashed });
 
         res.status(201).json({
-            token: signToken(user._id),
-            user: { id: user._id, name: user.name, email: user.email, role: user.role },
+            token: signToken(user),
+            user: publicUser(user),
         });
     } catch (err) { next(err); }
 };
@@ -61,13 +80,14 @@ exports.login = async (req, res, next) => {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || password.length < 6) return res.status(400).json({ message: 'Invalid credentials' });
         const user = await User.findOne({ email: normalizedEmail });
         if (!user) return res.status(400).json({ message: 'Invalid credentials' });
+        if (user.status === 'suspended') return res.status(403).json({ message: 'This account is suspended. Contact support for help.' });
 
         const match = await bcrypt.compare(password, user.password);
         if (!match) return res.status(400).json({ message: 'Invalid credentials' });
 
         res.json({
-            token: signToken(user._id),
-            user: { id: user._id, name: user.name, email: user.email, role: user.role },
+            token: signToken(user),
+            user: publicUser(user),
         });
     } catch (err) { next(err); }
 };
@@ -75,15 +95,34 @@ exports.login = async (req, res, next) => {
 exports.updateProfile = async (req, res, next) => {
     try {
         const { name, email } = req.body;
-        if (!name || !String(name).trim()) return res.status(400).json({ message: 'Name is required' });
-        if (!email || !String(email).trim()) return res.status(400).json({ message: 'Email is required' });
-        const normalizedEmail = String(email).trim().toLowerCase();
+        if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 80) return res.status(400).json({ message: 'Name must be between 2 and 80 characters.' });
+        if (typeof email !== 'string' || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return res.status(400).json({ message: 'Enter a valid email address.' });
+        const normalizedEmail = email.trim().toLowerCase();
         const emailInUse = await User.findOne({ email: normalizedEmail, _id: { $ne: req.user._id } });
         if (emailInUse) return res.status(409).json({ message: 'Email is already used' });
-        req.user.name = String(name).trim();
+        req.user.name = name.trim();
         req.user.email = normalizedEmail;
+        const stringFields = { studentId: 40, university: 120, program: 120, bio: 500 };
+        for (const [field, max] of Object.entries(stringFields)) {
+            if (req.body[field] === undefined) continue;
+            if (typeof req.body[field] !== 'string' || req.body[field].trim().length > max) return res.status(400).json({ message: `${field} must be text no longer than ${max} characters.` });
+            req.user[field] = req.body[field].trim();
+        }
+        if (req.body.leaderboardOptIn !== undefined) {
+            if (typeof req.body.leaderboardOptIn !== 'boolean') return res.status(400).json({ message: 'Leaderboard consent must be true or false.' });
+            req.user.leaderboardOptIn = req.body.leaderboardOptIn;
+        }
+        if (req.body.notificationPreferences !== undefined) {
+            const preferences = req.body.notificationPreferences;
+            if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) return res.status(400).json({ message: 'Notification preferences are invalid.' });
+            req.user.notificationPreferences = req.user.notificationPreferences || { deadlines: true, studySessions: true, revisions: true };
+            for (const field of ['deadlines', 'studySessions', 'revisions']) {
+                if (preferences[field] !== undefined && typeof preferences[field] !== 'boolean') return res.status(400).json({ message: 'Notification preferences must be true or false.' });
+                if (preferences[field] !== undefined) req.user.notificationPreferences[field] = preferences[field];
+            }
+        }
         await req.user.save();
-        res.json({ user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role } });
+        res.json({ user: publicUser(req.user) });
     } catch (err) { next(err); }
 };
 
@@ -93,8 +132,8 @@ exports.changePassword = async (req, res, next) => {
         if (!currentPassword || !newPassword) {
             return res.status(400).json({ message: 'Current and new passwords are required' });
         }
-        if (String(newPassword).length < 6) {
-            return res.status(400).json({ message: 'New password must be at least 6 characters' });
+        if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+            return res.status(400).json({ message: 'New password must be between 8 and 128 characters.' });
         }
         const user = await User.findById(req.user._id);
         if (!user) return res.status(404).json({ message: 'User not found' });
@@ -102,7 +141,25 @@ exports.changePassword = async (req, res, next) => {
             return res.status(400).json({ message: 'Current password is incorrect' });
         }
         user.password = await bcrypt.hash(newPassword, 10);
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
         await user.save();
         res.json({ message: 'Password changed successfully' });
+    } catch (err) { next(err); }
+};
+
+exports.deleteAccount = async (req, res, next) => {
+    try {
+        if (typeof req.body.password !== 'string' || !req.body.password) return res.status(400).json({ message: 'Enter your password to confirm account deletion.' });
+        const user = await User.findById(req.user._id);
+        if (!user || !await bcrypt.compare(req.body.password, user.password)) return res.status(401).json({ message: 'Password is incorrect.' });
+        const userId = user._id;
+        await Promise.all([
+            Course.deleteMany({ user: userId }), Task.deleteMany({ user: userId }), Quiz.deleteMany({ user: userId }),
+            Material.deleteMany({ user: userId }), MaterialFile.deleteMany({ user: userId }), Timetable.deleteMany({ user: userId }),
+            Syllabus.deleteMany({ user: userId }), Chat.deleteMany({ user: userId }), StudyPlan.deleteMany({ user: userId }),
+            RevisionRecord.deleteMany({ user: userId }), Notification.deleteMany({ user: userId }), SupportIssue.deleteMany({ user: userId }),
+        ]);
+        await user.deleteOne();
+        res.json({ message: 'Your account and associated academic data were deleted.' });
     } catch (err) { next(err); }
 };

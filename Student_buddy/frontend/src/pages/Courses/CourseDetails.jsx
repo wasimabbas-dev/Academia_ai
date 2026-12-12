@@ -13,10 +13,15 @@ import {
   Calendar,
 } from 'lucide-react';
 import { formatDate } from '../../lib/format';
+import { useTasks } from '../../hooks/useTasks';
+import { useMaterials } from '../../hooks/useMaterials';
+import { Link as RouterLink } from 'react-router-dom';
 
 export default function CourseDetails() {
   const { id } = useParams();
   const { data, loading, error, refetch } = useCourses();
+  const { data: allTasks = [] } = useTasks();
+  const { data: allMaterials = [] } = useMaterials();
   const { openTaskForm, taskFormOpen, closeTaskForm } = useTaskForm();
 
   const course = data.find((c) => c._id === id);
@@ -75,7 +80,8 @@ export default function CourseDetails() {
     );
   }
 
-  const tasks = course.tasks || [];
+  const tasks = allTasks.filter((task) => String(task.course?._id || task.course) === id);
+  const materials = allMaterials.filter((material) => String(material.course?._id || material.course) === id);
 
   return (
     <div className="page-container">
@@ -187,6 +193,14 @@ export default function CourseDetails() {
             ))}
           </div>
         )}
+      </Card>
+
+      <Card className="mt-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div><h3 className="section-title">Study materials</h3><p className="mt-1 text-xs text-mute">PDFs uploaded to this course.</p></div>
+          <RouterLink to="/materials/upload" className="btn-secondary !px-3 !py-2 text-xs">Upload PDF</RouterLink>
+        </div>
+        {materials.length ? <div className="divide-y divide-border">{materials.map((material) => <div key={material._id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{material.fileName}</p><p className="mt-0.5 text-xs text-mute">{material.pageCount || 0} pages · {material.chunkCount || 0} searchable sections</p></div><RouterLink to="/materials" className="text-xs font-medium text-forest-700 hover:underline">Open materials</RouterLink></div>)}</div> : <EmptyState title="No PDFs uploaded" subtitle="Upload lecture slides or notes to enable source-grounded AI answers." action={{ label: 'Upload material', onClick: () => { window.location.href = '/materials/upload'; } }} icon={<FileText className="h-8 w-8 text-forest-700" />} />}
       </Card>
 
       {taskFormOpen && (

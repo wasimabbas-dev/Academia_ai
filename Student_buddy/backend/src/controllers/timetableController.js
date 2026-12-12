@@ -52,6 +52,7 @@ exports.getEntries = async (req, res, next) => {
 
 exports.updateEntry = async (req, res, next) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid timetable ID.' });
         const allowed = ['day', 'startTime', 'endTime', 'room'];
         const patch = {};
         for (const key of allowed) if (req.body[key] !== undefined) patch[key] = req.body[key];
@@ -85,6 +86,7 @@ exports.updateEntry = async (req, res, next) => {
 
 exports.deleteEntry = async (req, res, next) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid timetable ID.' });
         const entry = await Timetable.findOneAndDelete({ _id: req.params.id, user: req.user._id });
         if (!entry) return res.status(404).json({ message: 'Entry not found' });
         res.json({ message: 'Deleted' });

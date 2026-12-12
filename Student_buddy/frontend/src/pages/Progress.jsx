@@ -1,253 +1,52 @@
-import { useState } from 'react';
-import { BarChart3, Activity, Target, Clock } from 'lucide-react';
-import { Card, Button, Badge, ProgressBar } from '../components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, BarChart3, BookOpen, Clock3, Target, TrendingUp } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { EmptyState, Spinner } from '../components/ui';
+import { progressAPI } from '../api/progress';
 
-const COURSE_STATS = [
-  { course: 'Data Structures', progress: 78, quizzes: 4, avgScore: 82, color: 'forest' },
-  { course: 'Biology 101', progress: 65, quizzes: 3, avgScore: 74, color: 'terra' },
-  { course: 'Psychology', progress: 45, quizzes: 2, avgScore: 68, color: 'gold' },
-  { course: 'CS 301', progress: 30, quizzes: 1, avgScore: 61, color: 'forest' },
-];
-
-const WEEKLY_ACTIVITY = [
-  { day: 'Mon', hours: 2.5 },
-  { day: 'Tue', hours: 1.5 },
-  { day: 'Wed', hours: 3.0 },
-  { day: 'Thu', hours: 2.0 },
-  { day: 'Fri', hours: 1.0 },
-  { day: 'Sat', hours: 2.5 },
-  { day: 'Sun', hours: 0.5 },
-];
-
-const avatarBgClass = (color) => {
-  if (color === 'forest') return 'bg-forest-700';
-  if (color === 'terra') return 'bg-terra-500';
-  return 'bg-sage-500'; // 'gold' → cyan accent
-};
-
-const masteryBarClass = (confidence) => {
-  if (confidence < 50) return 'bg-error-dark';
-  if (confidence < 70) return 'bg-terra-500';
-  return 'bg-success-dark';
-};
+const periods = [{ id: 'week', label: '7 days' }, { id: 'month', label: '30 days' }, { id: 'term', label: '90 days' }];
 
 export default function Progress() {
   const [period, setPeriod] = useState('week');
-  const overallProgress = Math.round(
-    COURSE_STATS.reduce((sum, c) => sum + c.progress, 0) / COURSE_STATS.length
-  );
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { const response = await progressAPI.report(period); setReport(response.data); }
+    catch (err) { setError(err.response?.data?.message || 'Progress report could not be loaded.'); }
+    finally { setLoading(false); }
+  }, [period]);
+  useEffect(() => { load(); }, [load]);
+
+  const maxMinutes = useMemo(() => Math.max(30, ...(report?.weeklyActivity || []).map((item) => item.minutes || 0)), [report]);
+  const summary = report?.overview;
 
   return (
     <div className="page-container max-w-6xl">
-      <div className="page-header mb-8">
-        <div>
-          <h1 className="page-title">Progress &amp; Analytics</h1>
-          <p className="page-description">
-            Track your learning performance across courses.
-          </p>
-        </div>
-        <div className="inline-flex p-1 gap-1 rounded-xl bg-white border border-border shadow-sm">
-          {['week', 'month', 'term'].map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                period === p
-                  ? 'bg-forest-700 text-white shadow-sm'
-                  : 'text-mute hover:text-ink hover:bg-forest-50'
-              }`}
-            >
-              {p.charAt(0).toUpperCase() + p.slice(1)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Stat cards */}
-      <div className="stats-grid mb-8">
-        <div className="card p-5">
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider mb-2">
-            Overall Progress
-          </p>
-          <p className="font-serif text-3xl font-bold text-ink">
-            {overallProgress}%
-          </p>
-          <div className="mt-3">
-            <ProgressBar percentage={overallProgress} />
-          </div>
-        </div>
-        <div className="card p-5">
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider mb-2">
-            Courses
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink">
-            {COURSE_STATS.length}
-          </p>
-          <p className="text-[10px] text-mute mt-1">Enrolled this term</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider mb-2">
-            Quizzes Taken
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink">
-            {COURSE_STATS.reduce((sum, c) => sum + c.quizzes, 0)}
-          </p>
-        </div>
-        <div className="card p-5">
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider mb-2">
-            Avg. Score
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink">
-            {Math.round(
-              COURSE_STATS.reduce((sum, c) => sum + c.avgScore, 0) /
-                COURSE_STATS.length
-            )}
-            %
-          </p>
-        </div>
-      </div>
-
-      {/* Course performance + weekly chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-8">
-        <div className="card lg:col-span-2 p-6">
-          <div className="flex items-center gap-2 mb-5">
-            <BarChart3 className="w-4 h-4 text-forest-700" />
-            <h2 className="font-serif font-bold text-base text-ink">
-              Course-wise Performance
-            </h2>
-          </div>
-          <div className="space-y-4">
-            {COURSE_STATS.map((course) => (
-              <div
-                key={course.course}
-                className="flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white shrink-0 ${avatarBgClass(
-                      course.color
-                    )}`}
-                  >
-                    {course.course.charAt(0)}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-medium text-ink truncate">
-                      {course.course}
-                    </h4>
-                    <p className="text-[10px] text-mute">
-                      {course.quizzes} quizzes taken
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="font-bold text-ink">{course.progress}%</p>
-                  <p className="text-[10px] text-mute">
-                    Avg: {course.avgScore}%
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="card p-6">
-          <div className="flex items-center gap-2 mb-5">
-            <Activity className="w-4 h-4 text-forest-700" />
-            <h2 className="font-serif font-bold text-base text-ink">
-              Weekly Activity
-            </h2>
-          </div>
-          <div className="h-48 flex items-end gap-2">
-            {WEEKLY_ACTIVITY.map((d) => (
-              <div key={d.day} className="flex flex-col items-center gap-1 flex-1">
-                <div
-                  className="w-full max-w-[28px] rounded-t-lg bg-terra-500 transition-all duration-500 hover:opacity-80"
-                  style={{ height: (d.hours / 3) * 100 + '%' }}
-                  title={`${d.hours} hours`}
-                />
-                <span className="text-[10px] text-mute">{d.day}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4">
-            <p className="text-[10px] text-mute">Hours studied per day</p>
-            <div className="flex justify-between text-[10px] text-mute mt-1">
-              <span>Mon</span>
-              <span>Sun</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Topic mastery */}
-      <div className="card !p-0 overflow-hidden">
-        <div className="px-6 py-5 border-b border-border flex items-center gap-2">
-          <Target className="w-4 h-4 text-forest-700" />
-          <h2 className="font-serif font-bold text-base text-ink">
-            Topic Mastery
-          </h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="table w-full">
-            <thead>
-              <tr>
-                <th className="w-40">Topic</th>
-                <th className="w-24">Course</th>
-                <th className="w-32">Confidence</th>
-                <th>Status</th>
-                <th className="w-32">Action</th>
-              </tr>
-            </thead>
-            <tbody>
+      <header className="page-header"><div><p className="text-xs font-medium uppercase tracking-[0.12em] text-mute">Learning insights</p><h1 className="page-title mt-1">Progress reports</h1><p className="page-description">A view of the work you have recorded in Academia AI.</p></div><div className="inline-flex rounded-xl border border-border bg-white p-1">{periods.map((item) => <button type="button" key={item.id} aria-pressed={period === item.id} onClick={() => setPeriod(item.id)} className={'rounded-lg px-3 py-1.5 text-xs font-medium ' + (period === item.id ? 'bg-forest-700 text-white' : 'text-mute hover:bg-forest-50')}>{item.label}</button>)}</div></header>
+      {loading ? <div className="flex min-h-72 items-center justify-center"><Spinner size="h-8 w-8" /></div>
+        : error ? <section role="alert" className="rounded-xl border border-error-light bg-error-light/50 p-4 text-sm text-error-text">{error}<button type="button" onClick={load} className="ml-3 font-medium underline">Retry</button></section>
+          : !summary ? <EmptyState title="No learning activity yet" subtitle="Add tasks, syllabus topics, study sessions or take a quiz to see your progress here." /> : <>
+            <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                { topic: 'Photosynthesis', course: 'Biology 101', confidence: 65, status: 'Needs review' },
-                { topic: 'Cell Structure', course: 'Biology 101', confidence: 85, status: 'Mastered' },
-                { topic: "Newton's Laws", course: 'Physics 201', confidence: 40, status: 'Weak' },
-                { topic: 'Calculus Derivatives', course: 'Math 301', confidence: 55, status: 'Needs review' },
-              ].map((t, i) => (
-                <tr key={i}>
-                  <td className="text-ink font-medium">{t.topic}</td>
-                  <td className="text-mute whitespace-nowrap">{t.course}</td>
-                  <td>
-                    <div className="w-full h-2 bg-forest-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${masteryBarClass(
-                          t.confidence
-                        )}`}
-                        style={{ width: t.confidence + '%' }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-mute mt-1">
-                      {t.confidence}%
-                    </p>
-                  </td>
-                  <td>
-                    <Badge
-                      variant={
-                        t.status === 'Weak'
-                          ? 'error'
-                          : t.status === 'Mastered'
-                          ? 'success'
-                          : 'warning'
-                      }
-                    >
-                      {t.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    <Button variant="ghost" size="sm" onClick={() => {}}>
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5" />
-                        Review
-                      </span>
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                { title: 'Task completion', value: summary.taskCompletion + '%', sub: summary.completedTasks + ' of ' + summary.taskCount + ' tasks', icon: Target },
+                { title: 'Average quiz score', value: summary.averageScore === null ? '—' : summary.averageScore + '%', sub: summary.quizCount + ' completed quizzes', icon: BarChart3 },
+                { title: 'Syllabus progress', value: summary.syllabusProgress + '%', sub: 'Topics marked complete', icon: BookOpen },
+                { title: 'Study time logged', value: Math.floor(summary.studyMinutes / 60) + 'h ' + (summary.studyMinutes % 60) + 'm', sub: summary.revisionsCompleted + ' review sessions', icon: Clock3 },
+              ].map((stat) => <div key={stat.title} className="card !p-4"><div className="flex items-center justify-between"><p className="text-xs text-mute">{stat.title}</p><stat.icon className="h-4 w-4 text-forest-700" /></div><p className="mt-2 text-2xl font-semibold text-ink">{stat.value}</p><p className="mt-1 text-[11px] text-mute">{stat.sub}</p></div>)}
+            </section>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)]">
+              <section className="card !p-5"><div className="mb-5 flex items-center gap-2"><Activity className="h-4 w-4 text-forest-700" /><div><h2 className="text-sm font-semibold text-ink">Completed study sessions</h2><p className="mt-0.5 text-xs text-mute">Minutes recorded from sessions you mark complete.</p></div></div>
+                {report.weeklyActivity?.some((item) => item.minutes) ? <div className="flex h-48 items-end gap-2 border-b border-border pb-2">{report.weeklyActivity.map((item) => <div key={item.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"><span className="text-[10px] text-mute">{item.minutes ? item.minutes + 'm' : ''}</span><div className="w-full max-w-8 rounded-t-lg bg-blue-500 transition-all" style={{ height: Math.max(item.minutes ? 6 : 0, (item.minutes / maxMinutes) * 118) }} title={item.minutes + ' minutes'} /><span className="text-[9px] text-mute">{new Date(item.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })}</span></div>)}</div> : <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-mute">No completed study sessions in this period yet.</p>}
+              </section>
+              <section className="card !p-5"><div className="mb-4 flex items-center gap-2"><TrendingUp className="h-4 w-4 text-forest-700" /><h2 className="text-sm font-semibold text-ink">Topics to revisit</h2></div>
+                {report.weakTopics?.length ? <div className="space-y-3">{report.weakTopics.slice(0, 6).map((item) => <div key={item.course + item.topic} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{item.topic}</p><p className="truncate text-xs text-mute">{item.course} · last quiz {item.lastQuizScore}%</p></div><span className="shrink-0 rounded-full bg-warning-light px-2.5 py-1 text-xs font-medium text-warning-text">{item.confidence}%</span></div>)}<Link to="/revision" className="inline-block pt-1 text-xs font-medium text-forest-700 hover:underline">Open revision center</Link></div> : <p className="text-sm leading-6 text-mute">There are no low-confidence topic signals yet. Take a quiz linked to syllabus topics to start tracking.</p>}
+              </section>
+            </div>
+            <section className="mt-5 overflow-hidden rounded-2xl border border-border bg-white"><div className="border-b border-border px-5 py-4"><h2 className="text-sm font-semibold text-ink">Course overview</h2></div>{report.courses?.length ? <div className="divide-y divide-border">{report.courses.map((course) => <div key={course._id} className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_repeat(3,minmax(90px,.35fr))] sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{course.title}</p><p className="text-xs text-mute">{course.code || 'Course'}</p></div><div><p className="text-xs text-mute">Syllabus</p><p className="text-sm font-medium text-ink">{course.syllabusProgress}% <span className="text-xs font-normal text-mute">({course.completedTopics}/{course.topicCount})</span></p></div><div><p className="text-xs text-mute">Quiz average</p><p className="text-sm font-medium text-ink">{course.averageScore === null ? '—' : course.averageScore + '%'}</p></div><div><p className="text-xs text-mute">Tasks</p><p className="text-sm font-medium text-ink">{course.completedTasks}/{course.taskCount} complete</p></div></div>)}</div> : <p className="p-5 text-sm text-mute">Add a course to see course-level activity.</p>}</section>
+          </>}
     </div>
   );
 }

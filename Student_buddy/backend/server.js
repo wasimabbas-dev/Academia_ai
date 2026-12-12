@@ -12,6 +12,13 @@ const dashboardRoutes = require('./src/routes/dashboard');
 const materialRoutes = require('./src/routes/material');
 const timetableRoutes = require('./src/routes/timetable');
 const ragRoutes = require('./src/routes/rag');
+const studyPlanRoutes = require('./src/routes/studyPlan');
+const revisionRoutes = require('./src/routes/revision');
+const notificationRoutes = require('./src/routes/notification');
+const progressRoutes = require('./src/routes/progress');
+const leaderboardRoutes = require('./src/routes/leaderboard');
+const supportRoutes = require('./src/routes/support');
+const adminRoutes = require('./src/routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,6 +49,13 @@ app.use('/api/syllabus', syllabusRoutes);
 app.use('/api/materials', materialRoutes);
 app.use('/api/timetable', timetableRoutes);   // NEW
 app.use('/api/rag', ragRoutes);               // NEW — RAG
+app.use('/api/study-plans', studyPlanRoutes);
+app.use('/api/revision', revisionRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/progress', progressRoutes);
+app.use('/api/leaderboard', leaderboardRoutes);
+app.use('/api/support', supportRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Global error handler (must follow routes)
 app.use(require('./src/middleware/errorHandler'));
