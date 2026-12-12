@@ -23,23 +23,60 @@ exports.askQuestion = async (req, res, next) => {
     try {
         const { question, courseId, materialIds } = req.body;
 
-        if (!question || !question.trim()) {
-            return res.status(400).json({ message: 'question is required' });
+        if (typeof question !== 'string' || !question.trim()) {
+            return res.status(400).json({ message: 'Enter a question before sending.' });
         }
-        if (!courseId) {
-            return res.status(400).json({ message: 'courseId is required' });
+        const cleanQuestion = question.trim();
+        if (cleanQuestion.length > 2000) {
+            return res.status(400).json({ message: 'Questions must be 2,000 characters or fewer.' });
+        }
+        if (materialIds !== undefined && (!Array.isArray(materialIds) || materialIds.length > 20)) {
+            return res.status(400).json({ message: 'Select up to 20 materials.' });
         }
 
         // ------------------------------------------------------------------
-        // 1. ObjectId casting — user and course ids MUST be real ObjectIds so
-        //    they match the ObjectId values stored on Material.user /
-        //    Material.course.
-        //    Note: JSON.stringify prints ObjectIds as hex strings, so the log
-        //    below looking like {"user":"6b0049..."} is normal and does NOT mean
-        //    they are plain strings.
+        // General mode: no courseId — answer from general knowledge only.
+        // ------------------------------------------------------------------
+        if (!courseId) {
+            const aiResult = await generateGroundedAnswer({ question: cleanQuestion, contextChunks: [], mode: 'general' });
+
+            const sources = [];
+            const responsePayload = {
+                answer: aiResult.text,
+                confidence: aiResult.confidence || 0,
+                isNotFound: aiResult.isNotFound || false,
+                hasCitations: false,
+                grounded: true,
+                sources: [],
+            };
+
+            try {
+                await Chat.create({
+                    user: toObjectId(req.user && req.user._id ? req.user._id : req.user, 'userId'),
+                    course: null,
+                    question: cleanQuestion,
+                    answer: aiResult.text,
+                    sources: [],
+                    confidence: aiResult.confidence || 0,
+                    isNotFound: aiResult.isNotFound || false,
+                    grounded: true,
+                    model: aiResult.model || null,
+                });
+            } catch (dbErr) {
+                console.warn('⚠️ RagController: Failed to save chat history (general):', dbErr.message);
+            }
+
+            return res.json(responsePayload);
+        }
+
+        // ------------------------------------------------------------------
+        // Course mode: courseId is required.
         // ------------------------------------------------------------------
         const userId = toObjectId(req.user && req.user._id ? req.user._id : req.user, 'userId');
         const courseObjId = toObjectId(courseId, 'courseId');
+        const Course = require('../models/Course');
+        const ownsCourse = await Course.exists({ _id: courseObjId, user: userId });
+        if (!ownsCourse) return res.status(404).json({ message: 'Course not found.' });
 
         const baseFilter = {
             user: userId,
@@ -48,20 +85,17 @@ exports.askQuestion = async (req, res, next) => {
 
         // optional: restrict to specific materials (cast each id to ObjectId too)
         if (Array.isArray(materialIds) && materialIds.length) {
-            baseFilter._id = { $in: materialIds.map((id) => toObjectId(id, 'materialId')) };
+            const allowedIds = materialIds.map((id) => toObjectId(id, 'materialId'));
+            const allowedCount = await Material.countDocuments({ ...baseFilter, _id: { $in: allowedIds } });
+            if (allowedCount !== allowedIds.length) return res.status(404).json({ message: 'One or more materials were not found.' });
+            baseFilter._id = { $in: allowedIds };
         }
-
-        console.log('🔍 RagController: baseFilter =', JSON.stringify(baseFilter));
-        console.log('🔍 RagController: baseFilter types -> user:', baseFilter.user.constructor.name, '| course:', baseFilter.course.constructor.name);
-        console.log('🔍 RagController: question =', question);
 
         // 1. Try vector search first
         let results = [];
         let contextChunks = [];
         try {
-            const queryVector = await embedQuery(question);
-
-            console.log('🔬 RagController: Generated query vector, attempting vector search');
+            const queryVector = await embedQuery(cleanQuestion);
 
             const pipeline = [
                 {
@@ -70,35 +104,32 @@ exports.askQuestion = async (req, res, next) => {
                         path: 'chunks.embedding',
                         queryVector,
                         numCandidates: 50,
-                        limit: TOP_K,
+                        limit: 10,
                         filter: baseFilter,
                     },
                 },
                 {
                     $project: {
                         fileName: 1,
-                        chunks: 1,
                         score: { $meta: 'vectorSearchScore' },
+                        chunks: 1,
                     },
                 },
             ];
 
             results = await Material.aggregate(pipeline);
 
-            console.log('📊 RagController: Vector search returned', results.length, 'results');
-
-            // Flatten top chunks across materials
+            const vectorLength = Math.sqrt(queryVector.reduce((sum, value) => sum + value * value, 0)) || 1;
+            const rankedChunks = [];
             for (const doc of results) {
-                console.log('📄 RagController: Material', doc.fileName, 'has', doc.chunks?.length, 'chunks');
-                for (const chunk of doc.chunks) {
-                    console.log('   - Chunk preview:', chunk.text?.substring(0, 100), '...');
-                    contextChunks.push({
-                        text: chunk.text,
-                        page: chunk.page,
-                        fileName: doc.fileName,
-                    });
+                for (const chunk of doc.chunks || []) {
+                    if (!Array.isArray(chunk.embedding) || chunk.embedding.length !== queryVector.length) continue;
+                    const chunkLength = Math.sqrt(chunk.embedding.reduce((sum, value) => sum + value * value, 0)) || 1;
+                    const similarity = chunk.embedding.reduce((sum, value, index) => sum + value * queryVector[index], 0) / (chunkLength * vectorLength);
+                    rankedChunks.push({ text: chunk.text, page: chunk.page, fileName: doc.fileName, similarity });
                 }
             }
+            contextChunks = rankedChunks.sort((a, b) => b.similarity - a.similarity).slice(0, TOP_K);
         } catch (vecErr) {
             // Vector search failed (e.g., index not ready) — fall through to text search
             console.warn('⚠️ RagController: Vector search failed, falling back to text search:', vecErr.message);
@@ -116,11 +147,13 @@ exports.askQuestion = async (req, res, next) => {
             // "What is photosynthesis?" can still match a chunk that only contains
             // "Photosynthesis is the process..." (the old full-string $regex failed
             // this case, which is the most likely cause of "Text search found 0 materials").
-            const keywords = question
+            const stopWords = new Set(['what', 'are', 'the', 'from', 'this', 'that', 'does', 'with', 'can', 'you', 'your', 'please', 'explain', 'describe', 'how', 'why', 'when', 'where', 'which', 'tell', 'about', 'into', 'have', 'has', 'was', 'were', 'will', 'would', 'could', 'should', 'and', 'for']);
+            const keywords = cleanQuestion
                 .toLowerCase()
                 .replace(/[^\w\s]/g, ' ')
                 .split(/\s+/)
-                .filter((w) => w.length > 2);
+                .filter((w) => w.length > 2 && !stopWords.has(w))
+                .slice(0, 12);
 
             const textQuery = { ...baseFilter };
             if (keywords.length) {
@@ -133,64 +166,26 @@ exports.askQuestion = async (req, res, next) => {
                 .select('fileName chunks')
                 .limit(10);
 
-            console.log('📂 RagController: Text search found', textResults.length, 'materials');
-
+            const rankedTextChunks = [];
             for (const doc of textResults) {
-                console.log('   - Material', doc.fileName, 'has chunks:', doc.chunks?.length);
                 for (const chunk of doc.chunks) {
                     const chunkLower = chunk.text.toLowerCase();
-                    const match = keywords.length === 0 || keywords.some((k) => chunkLower.includes(k));
-                    console.log('   - Chunk keyword match:', match, '| preview:', chunk.text?.substring(0, 80));
-                    if (match) {
-                        contextChunks.push({
+                    const matches = keywords.filter((keyword) => chunkLower.includes(keyword)).length;
+                    if (keywords.length === 0 || matches > 0) {
+                        rankedTextChunks.push({
                             text: chunk.text,
                             page: chunk.page,
                             fileName: doc.fileName,
+                            relevance: matches,
                         });
                     }
                 }
             }
-            contextChunks = contextChunks.slice(0, TOP_K);
+            contextChunks = rankedTextChunks.sort((a, b) => b.relevance - a.relevance).slice(0, TOP_K);
 
             console.log('✅ RagController: Text search added', contextChunks.length, 'chunks');
         }
-        // FINAL fallback: JS-side chunk search if both vector and text search failed
-        if (contextChunks.length === 0) {
-            console.log('RagController: Running final JS-side chunk fallback');
-
-            const allMaterials = await Material.find(baseFilter)
-                .select('fileName chunks')
-                .limit(20);
-
-            console.log('RagController: All materials for course:', allMaterials.length);
-
-            const fallbackKeywords = question
-                .toLowerCase()
-                .replace(/[^\w\s]/g, ' ')
-                .split(/\s+/)
-                .filter((w) => w.length > 2);
-
-            for (const doc of allMaterials) {
-                console.log('   - Material', doc.fileName, 'has chunks:', doc.chunks?.length);
-                for (const chunk of doc.chunks || []) {
-                    const chunkLower = chunk.text.toLowerCase();
-                    const match = fallbackKeywords.length === 0 || fallbackKeywords.some((k) => chunkLower.includes(k));
-                    if (match) {
-                        console.log('   JS-side chunk match:', chunk.text?.substring(0, 80));
-                        contextChunks.push({
-                            text: chunk.text,
-                            page: chunk.page,
-                            fileName: doc.fileName,
-                        });
-                    }
-                }
-            }
-            contextChunks = contextChunks.slice(0, TOP_K);
-            console.log('RagController: JS fallback added', contextChunks.length, 'chunks');
-        }
-
-
-        console.log('🎯 RagController: Final contextChunks =', contextChunks.length);
+        contextChunks = contextChunks.slice(0, TOP_K);
 
         const context = contextChunks;
 
@@ -206,7 +201,12 @@ exports.askQuestion = async (req, res, next) => {
         }
 
         // 3. Generate grounded answer with validation
-        const aiResult = await generateGroundedAnswer({ question, contextChunks: context });
+        const aiResult = await generateGroundedAnswer({ question: cleanQuestion, contextChunks: context, mode: 'course' });
+        if (aiResult._serviceUnavailable) {
+            const err = new Error(aiResult.text);
+            err.statusCode = 503;
+            throw err;
+        }
 
         // Validate that the AI response is grounded in the provided context
         const grounded = isAnswerGrounded(aiResult);
@@ -215,12 +215,15 @@ exports.askQuestion = async (req, res, next) => {
             console.warn('⚠️ RagController: AI response may not be grounded in context, flagging for review');
         }
 
-        const sources = context.map((c, i) => ({
-            index: i + 1,
-            page: c.page,
-            fileName: c.fileName,
-            snippet: c.text.slice(0, 160),
-        }));
+        const citedIndexes = new Set(Array.from(aiResult.text.matchAll(/\[(\d+)\]/g), (match) => Number(match[1])));
+        const sources = context
+            .map((c, i) => ({
+                index: i + 1,
+                page: c.page,
+                fileName: c.fileName,
+                snippet: c.text.slice(0, 220),
+            }))
+            .filter((source) => citedIndexes.has(source.index));
 
         const responsePayload = {
             answer: aiResult.text,
@@ -236,7 +239,7 @@ exports.askQuestion = async (req, res, next) => {
             await Chat.create({
                 user: userId,
                 course: courseObjId,
-                question,
+                question: cleanQuestion,
                 answer: aiResult.text,
                 sources,
                 confidence: aiResult.confidence,
@@ -272,7 +275,7 @@ exports.getHistory = async (req, res, next) => {
 
         const history = await Chat.find(filter)
             .sort({ createdAt: -1 })
-            .limit(Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100))
+            .limit(Math.min(Math.max(Number.parseInt(limit, 10) || 20, 1), 100))
             .lean();
 
         res.json({ history });

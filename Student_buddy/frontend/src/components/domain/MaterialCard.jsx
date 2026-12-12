@@ -1,15 +1,16 @@
 import { Badge } from '../ui/Badge';
-import { FileText, Calendar, Layers } from 'lucide-react';
+import { FileText, Calendar, Layers, Eye } from 'lucide-react';
+import { Button } from '../ui/Button';
 import { formatDate } from '../../lib/format';
 
-export default function MaterialCard({ material }) {
+export default function MaterialCard({ material, onOpen, opening = false }) {
   const courseName =
     typeof material.course === 'object'
       ? material.course.title || material.course.code || 'Course'
       : 'Course';
 
   return (
-    <div className="card-interactive">
+    <article className="card-interactive">
       <div className="flex items-start gap-3">
         <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300 flex items-center justify-center shrink-0">
           <FileText className="w-5 h-5" />
@@ -41,6 +42,10 @@ export default function MaterialCard({ material }) {
         </div>
         <Badge variant="success">Processed</Badge>
       </div>
-    </div>
+      <Button type="button" variant="secondary" onClick={() => onOpen?.(material)} disabled={opening} className="w-full mt-4">
+        {opening ? <span className="w-4 h-4 mr-2 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <Eye className="w-4 h-4 mr-2" />}
+        Open material
+      </Button>
+    </article>
   );
 }

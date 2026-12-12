@@ -1,13 +1,18 @@
 const Task = require('../models/Task');
+const Course = require('../models/Course');
 
 // Task create karna
 exports.createTask = async (req, res, next) => {
     try {
-        const { title, type, dueDate } = req.body;
-        if (!title || !type || !dueDate) {
-            return res.status(400).json({ message: 'title, type and dueDate are required' });
+        const { title, type, dueDate, course } = req.body;
+        if (typeof title !== 'string' || !title.trim() || title.trim().length > 160 || !['assignment', 'quiz', 'exam'].includes(type) || !dueDate || !course) {
+            return res.status(400).json({ message: 'Enter a title, valid type, due date, and course.' });
         }
-        const task = await Task.create({ ...req.body, user: req.user._id });
+        const parsedDueDate = new Date(dueDate);
+        if (Number.isNaN(parsedDueDate.getTime())) return res.status(400).json({ message: 'Enter a valid due date.' });
+        const ownsCourse = await Course.exists({ _id: course, user: req.user._id });
+        if (!ownsCourse) return res.status(404).json({ message: 'Course not found.' });
+        const task = await Task.create({ title: title.trim(), type, dueDate: parsedDueDate, course, user: req.user._id });
         res.status(201).json(task);
     } catch (err) { next(err); }
 };

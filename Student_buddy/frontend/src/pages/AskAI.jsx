@@ -1,665 +1,220 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useCourses } from '../hooks/useCourses';
-import { useChatHistory } from '../hooks/useChatHistory';
 import { ragAPI } from '../api/rag';
+import { useCourses } from '../hooks/useCourses';
+import { useMaterials } from '../hooks/useMaterials';
+import { Spinner } from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
-import { Card, Button, Spinner, Badge } from '../components/ui';
-import {
-  Sparkles,
-  Send,
-  Bot,
-  User,
-  FileText,
-  Loader2,
-  Clock,
-  Copy,
-  MessageCircle,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  BookOpen,
-  ArrowRight,
-} from 'lucide-react';
+import SourceCitation from '../components/domain/SourceCitation';
+import { confidenceLabel, formatTime, validateQuestion } from '../lib/askHelpers';
+import { ArrowUp, BookOpen, Bot, FileText, LoaderCircle, MessageSquareText, Paperclip, Sparkles, UserRound } from 'lucide-react';
 
-const formatRelative = (iso) => {
-  try {
-    const d = new Date(iso);
-    const now = new Date();
-    const diffMins = Math.floor((now - d) / 60000);
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins} min ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours} hr ago`;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch (e) {
-    return '';
-  }
-};
-
-const formatTime = (iso) => {
-  try {
-    return new Date(iso).toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch (e) {
-    return '';
-  }
-};
-
-const confidenceLabel = (confidence, isNotFound) => {
-  if (isNotFound) return { label: 'Not in materials', variant: 'default' };
-  if (confidence >= 70) return { label: 'High confidence', variant: 'success' };
-  if (confidence >= 40) return { label: 'Partial match', variant: 'warning' };
-  return { label: 'Low confidence', variant: 'error' };
-};
-
-const TRY_ASKING = [
-  'What are the key concepts in this chapter?',
-  'Explain the main theorem on page 42.',
-  'How does this relate to the syllabus?',
+const SUGGESTIONS = [
+  'Explain the main idea in simple terms.',
+  'Summarize the key points.',
+  'Make a short practice question about this topic.',
 ];
 
+function toChatMessages(history = []) {
+  return [...history].reverse().flatMap((item) => [
+    { id: `q-${item._id}`, role: 'user', content: item.question, createdAt: item.createdAt },
+    { id: `a-${item._id}`, role: 'assistant', content: item.answer || '', sources: (item.sources || []).map((source, index) => ({ ...source, index: source.index || index + 1 })), confidence: item.confidence, isNotFound: item.isNotFound, createdAt: item.createdAt },
+  ]);
+}
+
 export default function AskAI() {
-  const { data: courses, loading: coursesLoading } = useCourses();
+  const { data: courses = [], loading: coursesLoading } = useCourses();
+  const { data: materials = [], loading: materialsLoading } = useMaterials();
   const { addToast } = useToast();
-
-  const [messages, setMessages] = useState([]);
-  const [question, setQuestion] = useState('');
+  const [mode, setMode] = useState('general');
   const [courseId, setCourseId] = useState('');
-  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState([]);
+  const [question, setQuestion] = useState('');
+  const [messages, setMessages] = useState([]);
   const [isAsking, setIsAsking] = useState(false);
-  const messagesEndRef = useRef(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const messagesRef = useRef(null);
+  const textareaRef = useRef(null);
 
-  const {
-    data: history,
-    loading: historyLoading,
-    refetch: refetchHistory,
-  } = useChatHistory({
-    courseId: courseId || undefined,
-    limit: 50,
-    enabled: !!courseId,
-  });
+  const courseMaterials = useMemo(() => materials.filter((material) => (material.course?._id || material.course) === courseId), [materials, courseId]);
+  const selectedCourse = courses.find((course) => course._id === courseId);
+  const hasAllMaterials = courseMaterials.length > 0 && courseMaterials.every((material) => selectedMaterialIds.includes(material._id));
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages]);
+    if (courses.length && !courseId) setCourseId(courses[0]._id);
+  }, [courses, courseId]);
 
   useEffect(() => {
-    if (!courseId || !history) return;
-    const courseMsgs = [];
-    const sorted = [...history].sort(
-      (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
-    );
-    for (const item of sorted) {
-      courseMsgs.push({
-        id: `hist-q-${item._id}`,
-        role: 'user',
-        content: item.question,
-        createdAt: item.createdAt,
-      });
-      courseMsgs.push({
-        id: `hist-a-${item._id}`,
-        role: 'assistant',
-        content: item.answer || '',
-        sources: (item.sources || []).map((s, i) => ({
-          index: i + 1,
-          page: s.page,
-          fileName: s.fileName,
-          snippet: s.snippet || '',
-        })),
-        confidence: item.confidence,
-        isNotFound: item.isNotFound,
-        createdAt: item.createdAt,
-      });
+    const allowedIds = new Set(courseMaterials.map((material) => material._id));
+    setSelectedMaterialIds((current) => {
+      const stillSelected = current.filter((id) => allowedIds.has(id));
+      return stillSelected.length ? stillSelected : [...allowedIds];
+    });
+  }, [courseId, courseMaterials]);
+
+  const refreshHistory = useCallback(async (targetId) => {
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const { data } = await ragAPI.history({ courseId: targetId, limit: 30 });
+      setMessages(toChatMessages(data.history || []));
+    } catch (err) {
+      setHistoryError(err.response?.data?.message || 'Recent course questions could not be loaded.');
+    } finally {
+      setHistoryLoading(false);
     }
-    setMessages(courseMsgs);
-  }, [courseId, history]);
+  }, []);
 
-  const handleSend = useCallback(
-    async (e, overrides = {}) => {
-      if (e) e.preventDefault();
-      const askedQuestion = overrides.question ?? question.trim();
-      const targetCourseId = overrides.courseId ?? courseId;
-      if (!askedQuestion || !targetCourseId) {
-        addToast('Please enter a question and select a course', 'error');
-        return;
-      }
+  useEffect(() => {
+    if (mode !== 'course' || !courseId) return undefined;
+    let active = true;
+    setHistoryLoading(true);
+    setHistoryError('');
+    ragAPI.history({ courseId, limit: 30 })
+      .then(({ data }) => { if (active) setMessages(toChatMessages(data.history || [])); })
+      .catch((err) => { if (active) setHistoryError(err.response?.data?.message || 'Recent course questions could not be loaded.'); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [mode, courseId]);
 
-      const userMsg = {
-        id: `msg-${Date.now()}`,
-        role: 'user',
-        content: askedQuestion,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, userMsg]);
-      setQuestion('');
+  useEffect(() => {
+    const viewport = messagesRef.current;
+    if (!viewport) return;
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
+  }, [messages, historyLoading]);
 
-      const aiMsgId = `msg-${Date.now() + 1}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: aiMsgId,
-          role: 'assistant',
-          content: '',
-          loading: true,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-      setIsAsking(true);
+  const sendQuestion = async (event, overrideText) => {
+    event?.preventDefault();
+    const text = (overrideText ?? question).trim();
+    const targetCourseId = mode === 'course' ? courseId : '';
+    const validation = validateQuestion(mode, text, targetCourseId);
+    if (!validation.ok) { addToast(validation.error, 'error'); return; }
+    if (mode === 'course' && !courseMaterials.length) {
+      addToast('Upload a PDF to this course before asking about its materials.', 'warning');
+      return;
+    }
+    if (mode === 'course' && selectedMaterialIds.length === 0) {
+      addToast('Select at least one course material.', 'warning');
+      return;
+    }
 
-      try {
-        const res = await ragAPI.ask({
-          question: askedQuestion,
-          courseId: targetCourseId,
-        });
-        const data = res.data;
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === aiMsgId
-              ? {
-                  ...msg,
-                  loading: false,
-                  content: data.answer,
-                  sources: data.sources || [],
-                  confidence: data.confidence,
-                  isNotFound: data.isNotFound,
-                }
-              : msg
-          )
-        );
-        refetchHistory();
-      } catch (err) {
-        setMessages((prev) => prev.filter((msg) => msg.id !== aiMsgId));
-        addToast(
-          err.response?.data?.message || 'Failed to get answer from AI',
-          'error'
-        );
-      } finally {
-        setIsAsking(false);
-      }
-    },
-    [question, courseId, addToast, refetchHistory]
-  );
+    const userMessage = { id: `local-q-${Date.now()}`, role: 'user', content: text, createdAt: new Date().toISOString() };
+    const pendingId = `local-a-${Date.now()}`;
+    setMessages((current) => [...current, userMessage, { id: pendingId, role: 'assistant', content: '', loading: true, createdAt: new Date().toISOString() }]);
+    setQuestion('');
+    setIsAsking(true);
+    try {
+      const { data } = await ragAPI.ask({ question: text, ...(mode === 'course' ? { courseId, materialIds: selectedMaterialIds } : {}) });
+      const answerMessage = { id: pendingId, role: 'assistant', content: data.answer, sources: data.sources || [], confidence: data.confidence, isNotFound: data.isNotFound, createdAt: new Date().toISOString() };
+      setMessages((current) => current.map((message) => message.id === pendingId ? answerMessage : message));
+      if (mode === 'course') await refreshHistory(courseId);
+    } catch (err) {
+      const message = err.response?.data?.message || 'I could not get an answer right now. Please try again.';
+      setMessages((current) => current.map((item) => item.id === pendingId ? { ...item, loading: false, content: message, isError: true } : item));
+      addToast(message, 'error');
+    } finally {
+      setIsAsking(false);
+    }
+  };
 
-  const handleReAsk = useCallback(
-    (item) => {
-      const targetCourseId = item.course || courseId;
-      setCourseId(targetCourseId);
-      setSelectedCourse(courses.find((c) => c._id === targetCourseId) || null);
-      setQuestion(item.question);
-      handleSend(null, { question: item.question, courseId: targetCourseId });
-    },
-    [courses, handleSend, courseId]
-  );
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setMessages([]);
+    setHistoryError('');
+  };
 
-  const handleCopySource = useCallback(
-    (src) => {
-      const text = `[${src.index}] ${src.fileName}${
-        src.page ? `, p. ${src.page}` : ''
-      }${src.snippet ? `\n${src.snippet}` : ''}`;
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard
-          .writeText(text)
-          .then(() => addToast('Citation copied', 'success'))
-          .catch(() => addToast('Could not copy citation', 'error'));
-      } else {
-        addToast('Clipboard not available', 'error');
-      }
-    },
-    [addToast]
-  );
-
-  if (coursesLoading) {
-    return (
-      <div className="page-container flex justify-center py-20">
-        <Spinner size="w-8 h-8" />
-      </div>
-    );
-  }
-
-  if (!courses || courses.length === 0) {
-    return (
-      <div className="page-container flex flex-col items-center justify-center py-20 text-center px-6 min-h-[70vh]">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#6366F1] flex items-center justify-center text-white mb-6 shadow-lg shadow-[#2563EB]/20">
-          <Sparkles className="w-8 h-8" />
-        </div>
-        <h2 className="font-serif text-2xl font-bold text-ink mb-2">
-          No courses yet
-        </h2>
-        <p className="text-body-sm text-mute max-w-md mb-8">
-          Create a course before asking questions about your materials.
-        </p>
-        <Link to="/courses" className="btn-primary gap-2 px-5 py-2.5 text-sm">
-          Create your first course
-          <ArrowRight className="w-4 h-4" />
-        </Link>
-      </div>
-    );
-  }
-
-  const currentCourse = selectedCourse || courses.find((c) => c._id === courseId);
+  const toggleMaterial = (id) => setSelectedMaterialIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const setAllMaterials = () => setSelectedMaterialIds(hasAllMaterials ? [] : courseMaterials.map((material) => material._id));
+  const loading = coursesLoading || materialsLoading;
 
   return (
-    <div className="min-h-screen bg-ivory-100">
-      {/* ================= HEADER ================= */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-border">
-        <div className="page-container px-4 sm:px-6">
-          <div className="flex items-center gap-3 py-3">
-            <Button
-              variant="ghost"
-              className="!p-2 rounded-lg shrink-0"
-              onClick={() => setCourseId('')}
-              aria-label="Change course"
-              title="Change course"
-            >
-              <ChevronLeft className="w-5 h-5 text-forest-700" />
-            </Button>
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#6366F1] flex items-center justify-center text-white shadow-md shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-serif font-bold text-base sm:text-lg text-ink tracking-tight truncate">
-                  AI Study Assistant
-                </h1>
-                {isAsking && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-50 text-forest-700 text-[10px] font-semibold shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-forest-700 animate-pulse" />
-                    Thinking
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-mute truncate">
-                Grounded in your uploaded course materials
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="ask-ai-page page-container max-w-[1320px] pb-8 xl:flex xl:h-full xl:min-h-0 xl:flex-col xl:overflow-hidden xl:!py-4">
+      <header className="mb-6 xl:mb-3">
+        <p className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">Study assistant</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">Ask AI</h1>
+        <p className="mt-1.5 text-sm text-mute">Choose a general explanation or ask from your own course PDFs.</p>
       </header>
 
-      <div className="page-container px-4 sm:px-6 pb-32">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          {/* ================= CHAT COLUMN ================= */}
-          <div className="lg:col-span-8 min-h-[70vh] flex flex-col">
-            {/* Course selector */}
-            <div className="mb-4">
-              <label className="field-label">Course</label>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <select
-                  value={courseId}
-                  onChange={(e) => {
-                    setCourseId(e.target.value);
-                    setSelectedCourse(
-                      courses.find((c) => c._id === e.target.value) || null
-                    );
-                    if (!e.target.value) setMessages([]);
-                  }}
-                  className="input-field !py-2.5 flex-1"
-                  disabled={isAsking}
-                >
-                  <option value="">Choose a course…</option>
-                  {courses.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.title || c.code || 'Course'}
-                    </option>
-                  ))}
-                </select>
-                {currentCourse && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-mute px-2 py-1 rounded-md bg-white border border-border self-start sm:self-auto shrink-0">
-                    <FileText className="w-3 h-3" />
-                    {currentCourse.materialCount || 0} materials
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Chat body */}
-            {!courseId ? (
-              <div className="flex-1 flex items-center justify-center py-12">
-                <div className="text-center max-w-md px-6">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-forest-50 flex items-center justify-center text-forest-700 mb-5">
-                    <BookOpen className="w-7 h-7" />
-                  </div>
-                  <h3 className="font-serif text-xl font-bold text-ink mb-2">
-                    Select a course to begin
-                  </h3>
-                  <p className="text-body-sm text-mute">
-                    Choose one of your courses above and the AI will answer
-                    using that course&apos;s materials.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="flex-1 overflow-y-auto space-y-6 scroll-smooth">
-                {/* Empty conversation state */}
-                {messages.length === 0 && !isAsking && (
-                  <div className="flex flex-col items-center justify-center text-center py-12">
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#6366F1] flex items-center justify-center text-white mb-5 shadow-lg shadow-[#2563EB]/20">
-                      <Bot className="w-8 h-8" />
-                    </div>
-                    <h3 className="font-serif text-xl font-bold text-ink mb-2">
-                      Ready to help
-                    </h3>
-                    <p className="text-body-sm text-mute max-w-md mb-8 px-6">
-                      Ask anything about your course materials. Answers include
-                      page references from your uploaded PDFs.
-                    </p>
-                    <div className="w-full max-w-md">
-                      <p className="text-[10px] font-semibold text-mute uppercase tracking-[0.14em] mb-3">
-                        Try asking
-                      </p>
-                      <div className="space-y-2">
-                        {TRY_ASKING.map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => setQuestion(s)}
-                            className="w-full text-left flex items-center gap-3 px-4 py-3 rounded-xl bg-white border border-border text-body-sm text-ink hover:bg-forest-50 hover:border-forest-200 transition-colors group"
-                          >
-                            <ChevronRight className="w-4 h-4 text-mute group-hover:text-forest-700 transition-colors shrink-0" />
-                            <span className="flex-1">{s}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Messages */}
-                {messages.map((msg) => {
-                  const conf = confidenceLabel(msg.confidence, msg.isNotFound);
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex animate-fade-in ${
-                        msg.role === 'user' ? 'justify-end' : 'justify-start'
-                      }`}
-                    >
-                      {msg.role === 'user' ? (
-                        <>
-                          <div className="max-w-[85%] sm:max-w-[80%]">
-                            <div className="bg-gradient-to-br from-[#2563EB] to-[#3B82F6] text-white rounded-2xl rounded-tr-md p-4 text-body-sm leading-relaxed shadow-md shadow-[#2563EB]/20 whitespace-pre-wrap break-words">
-                              {msg.content}
-                            </div>
-                            <div className="flex justify-end mt-1.5">
-                              <span className="text-[10px] text-mute font-medium">
-                                {formatTime(msg.createdAt)}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2563EB] to-[#6366F1] flex items-center justify-center shrink-0 ml-2 self-start">
-                            <User className="w-4 h-4 text-white" />
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="w-8 h-8 rounded-full bg-white border border-border flex items-center justify-center shrink-0 mr-2 self-start shadow-sm">
-                            {msg.loading ? (
-                              <Loader2 className="w-4 h-4 text-forest-600 animate-spin" />
-                            ) : (
-                              <Bot className="w-4 h-4 text-forest-700" />
-                            )}
-                          </div>
-                          <div className="max-w-[85%] sm:max-w-[80%] min-w-0">
-                            <div className="bg-white border border-border rounded-2xl rounded-tl-md p-4 text-body-sm leading-relaxed shadow-card">
-                              {msg.loading ? (
-                                <div className="flex items-center gap-2">
-                                  <div className="flex gap-1">
-                                    {[0, 1, 2].map((i) => (
-                                      <span
-                                        key={i}
-                                        className="w-1.5 h-1.5 rounded-full bg-forest-500 animate-pulse"
-                                        style={{
-                                          animationDelay: `${i * 0.15}s`,
-                                        }}
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className="text-mute text-xs">
-                                    Analyzing your materials…
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="whitespace-pre-wrap break-words text-ink">
-                                  {msg.content}
-                                </div>
-                              )}
-                            </div>
-
-                            {!msg.loading && (
-                              <div className="flex items-center gap-2 mt-2 flex-wrap">
-                                <span className="text-[10px] text-mute font-medium">
-                                  {formatTime(msg.createdAt)}
-                                </span>
-                                {msg.confidence !== undefined && (
-                                  <Badge
-                                    variant={conf.variant}
-                                    className="!px-2 !py-0.5 !text-[10px]"
-                                  >
-                                    {conf.label}
-                                  </Badge>
-                                )}
-                                {msg.isNotFound && (
-                                  <span className="text-[10px] text-mute">
-                                    No matching evidence in your materials
-                                  </span>
-                                )}
-                              </div>
-                            )}
-
-                            {!msg.loading &&
-                              msg.sources &&
-                              msg.sources.length > 0 && (
-                                <div className="mt-3 pt-3 border-t border-border">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <span className="w-5 h-5 rounded-full bg-terra-100 flex items-center justify-center text-[9px] font-bold text-terra-700">
-                                      S
-                                    </span>
-                                    <span className="text-[10px] font-bold text-mute uppercase tracking-wider">
-                                      {msg.sources.length}{' '}
-                                      {msg.sources.length === 1
-                                        ? 'Source'
-                                        : 'Sources'}
-                                    </span>
-                                  </div>
-                                  <div className="space-y-2">
-                                    {msg.sources.map((src) => (
-                                      <div
-                                        key={src.index}
-                                        className="group flex items-start gap-2.5 p-2.5 rounded-xl bg-forest-50/60 border border-border hover:bg-forest-50 hover:border-forest-200 transition-colors"
-                                      >
-                                        <div className="flex items-center gap-1 mt-0.5 shrink-0">
-                                          <span className="text-[10px] font-bold text-terra-700 bg-terra-100 px-1.5 py-0.5 rounded">
-                                            [{src.index}]
-                                          </span>
-                                          {src.page && (
-                                            <span className="text-[10px] text-mute font-medium">
-                                              p. {src.page}
-                                            </span>
-                                          )}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                          <span className="text-[11px] font-medium text-ink truncate block">
-                                            {src.fileName}
-                                          </span>
-                                          {src.snippet && (
-                                            <p className="text-[11px] text-mute mt-0.5 leading-relaxed line-clamp-2">
-                                              {src.snippet}
-                                            </p>
-                                          )}
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCopySource(src)}
-                                          className="p-1 rounded text-mute hover:text-forest-700 hover:bg-white transition-colors shrink-0"
-                                          aria-label="Copy citation"
-                                          title="Copy citation"
-                                        >
-                                          <Copy className="w-3.5 h-3.5" />
-                                        </button>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-
-                <div ref={messagesEndRef} />
-              </div>
-            )}
-          </div>
-
-          {/* ================= HISTORY SIDEBAR ================= */}
-          <div className="lg:col-span-4 hidden lg:block">
-            <div className="sticky top-20">
-              <Card className="!p-0 overflow-hidden">
-                <div className="px-5 py-4 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-forest-700" />
-                    <h3 className="font-serif font-bold text-base text-ink">
-                      Recent History
-                    </h3>
-                  </div>
-                  <p className="text-[11px] text-mute mt-0.5">
-                    {courseId
-                      ? 'Your previous questions for this course'
-                      : 'Select a course to view history'}
-                  </p>
-                </div>
-
-                {historyLoading ? (
-                  <div className="p-4 space-y-3">
-                    <div className="h-3 bg-forest-100 rounded w-3/4 animate-pulse" />
-                    <div className="h-3 bg-forest-100 rounded w-1/2 animate-pulse" />
-                    <div className="h-3 bg-forest-100 rounded w-2/3 animate-pulse" />
-                  </div>
-                ) : !courseId ? (
-                  <div className="p-6 text-center">
-                    <MessageCircle className="w-8 h-8 text-mute mx-auto mb-3" />
-                    <p className="text-body-sm font-medium text-ink mb-1">
-                      No course selected
-                    </p>
-                    <p className="text-[11px] text-mute">
-                      Pick a course to see your previous questions.
-                    </p>
-                  </div>
-                ) : history && history.length === 0 ? (
-                  <div className="p-6 text-center">
-                    <MessageCircle className="w-8 h-8 text-mute mx-auto mb-3" />
-                    <p className="text-body-sm font-medium text-ink mb-1">
-                      No recent questions
-                    </p>
-                    <p className="text-[11px] text-mute">
-                      Ask your first question and it will appear here.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-2 space-y-1 max-h-[calc(100vh-14rem)] overflow-y-auto">
-                    {history.slice(0, 8).map((item) => {
-                      const conf = confidenceLabel(
-                        item.confidence,
-                        item.isNotFound
-                      );
-                      return (
-                        <button
-                          key={item._id}
-                          onClick={() => handleReAsk(item)}
-                          className="w-full flex flex-col gap-2 p-3 rounded-lg hover:bg-forest-50 transition-colors text-left"
-                        >
-                          <p className="line-clamp-2 text-body-sm font-medium text-ink leading-snug">
-                            {item.question}
-                          </p>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] text-mute">
-                              {formatRelative(item.createdAt)}
-                            </span>
-                            <Badge
-                              variant={conf.variant}
-                              className="!px-2 !py-0.5 !text-[10px]"
-                            >
-                              {conf.label}
-                            </Badge>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </Card>
-            </div>
-          </div>
-        </div>
+      <div className="mb-5 inline-flex self-start rounded-xl border border-border bg-white p-1 shadow-sm xl:mb-3" role="group" aria-label="Choose answer source">
+        <button type="button" aria-pressed={mode === 'general'} onClick={() => switchMode('general')} className={`rounded-lg px-4 py-2 text-sm transition ${mode === 'general' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}><span className="inline-flex items-center gap-2"><Sparkles className="w-4 h-4" />General AI</span></button>
+        <button type="button" aria-pressed={mode === 'course'} onClick={() => switchMode('course')} className={`rounded-lg px-4 py-2 text-sm transition ${mode === 'course' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}><span className="inline-flex items-center gap-2"><BookOpen className="w-4 h-4" />My course materials</span></button>
       </div>
 
-      {/* ================= COMPOSER ================= */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-border">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3">
-          <form onSubmit={handleSend} className="flex items-end gap-2">
-            <div className="relative flex-1">
-              <textarea
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend(e);
-                  }
-                }}
-                placeholder={
-                  !courseId
-                    ? 'Select a course above to start asking…'
-                    : 'Ask anything about your course materials…'
-                }
-                rows={1}
-                className="w-full px-5 py-3.5 pr-14 rounded-2xl border border-border bg-white text-ink placeholder-mute focus:outline-none focus:ring-2 focus:ring-terra-400 focus:border-terra-400 transition-all resize-none min-h-[56px] max-h-40 shadow-sm"
-                disabled={isAsking}
-                style={{ overflowY: 'auto' }}
-              />
-              <div className="absolute bottom-2 right-3 text-[10px] text-mute hidden md:block pointer-events-none">
-                <kbd className="px-1 py-0.5 rounded bg-ivory-200 border border-border text-[9px] font-mono">
-                  Shift
-                </kbd>{' '}
-                +{' '}
-                <kbd className="px-1 py-0.5 rounded bg-ivory-200 border border-border text-[9px] font-mono">
-                  Enter
-                </kbd>
+      <div className="grid grid-cols-1 items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-stretch xl:gap-4 xl:overflow-hidden">
+        <section className="flex h-[68dvh] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-card xl:h-full xl:min-h-0" aria-label="AI conversation">
+          <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:px-6">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Bot className="w-[18px] h-[18px]" /></span>
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium text-ink">{mode === 'general' ? 'General study help' : selectedCourse?.title || 'Choose a course'}</p><p className="mt-0.5 text-xs text-mute">{mode === 'general' ? 'Answers from general knowledge' : `${selectedMaterialIds.length} selected source${selectedMaterialIds.length === 1 ? '' : 's'}`}</p></div>
+            {isAsking && <span className="inline-flex items-center gap-1.5 text-xs text-mute"><LoaderCircle className="w-3.5 h-3.5 animate-spin" />Thinking</span>}
+          </div>
+
+          <div ref={messagesRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 sm:py-6">
+            {historyError && mode === 'course' && <div role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{historyError}</div>}
+            {(historyLoading || loading) && messages.length === 0 ? <div className="flex h-64 items-center justify-center"><Spinner size="w-7 h-7" /></div> : null}
+            {!historyLoading && !loading && messages.length === 0 && <div className="mx-auto flex max-w-lg flex-col items-center py-10 text-center sm:py-14">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><MessageSquareText className="w-6 h-6" /></span>
+              <h2 className="mt-4 text-lg font-medium text-ink">{mode === 'general' ? 'What are you studying today?' : courseId ? 'Ask about the selected course' : 'Choose a course to get started'}</h2>
+              <p className="mt-2 max-w-sm text-sm leading-6 text-mute">{mode === 'general' ? 'Ask for a concept explanation, a summary or help breaking down a difficult topic.' : 'Answers use the selected PDF materials and show the matching page references.'}</p>
+              <div className="mt-6 grid w-full gap-2">
+                {SUGGESTIONS.map((suggestion) => <button key={suggestion} type="button" onClick={() => { setQuestion(suggestion); textareaRef.current?.focus(); }} className="rounded-xl border border-border px-4 py-3 text-left text-sm text-slate-600 transition hover:border-blue-200 hover:bg-blue-50/50 hover:text-ink">{suggestion}</button>)}
+              </div>
+            </div>}
+
+            {messages.map((message) => {
+              const isUser = message.role === 'user';
+              const confidence = confidenceLabel(message.confidence, message.isNotFound);
+              return <div key={message.id} className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}>
+                {!isUser && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><Bot className="w-4 h-4" /></span>}
+                <div className={`max-w-[88%] min-w-0 ${isUser ? 'order-first' : ''}`}>
+                  <div className={`rounded-2xl px-4 py-3 text-sm leading-6 ${isUser ? 'rounded-tr-md bg-blue-600 text-white' : message.isError ? 'border border-rose-200 bg-rose-50 text-rose-800' : 'rounded-tl-md border border-slate-100 bg-slate-50 text-slate-800'}`}>
+                    {message.loading ? <span className="inline-flex items-center gap-2 text-mute"><LoaderCircle className="w-4 h-4 animate-spin" />Looking through your study context…</span> : <span className="whitespace-pre-wrap break-words">{message.content}</span>}
+                  </div>
+                  {!isUser && !message.loading && !message.isError && message.sources?.length > 0 && <div className="mt-3"><div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-600"><Paperclip className="w-3.5 h-3.5" />Sources used in this answer</div>{message.sources.map((source, index) => <SourceCitation key={`${source.index}-${source.fileName}-${index}`} source={source} />)}</div>}
+                  {!isUser && !message.loading && !message.isError && mode === 'course' && <p className="mt-2 text-[11px] text-mute">{confidence.label}</p>}
+                  <p className={`mt-1 text-[10px] text-mute ${isUser ? 'text-right' : ''}`}>{formatTime(message.createdAt)}</p>
+                </div>
+                {isUser && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700"><UserRound className="w-4 h-4" /></span>}
+              </div>;
+            })}
+          </div>
+
+          <form onSubmit={(event) => sendQuestion(event)} className="border-t border-border bg-white p-3 sm:p-4">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-2 focus-within:border-blue-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-50">
+              <label htmlFor="ask-question" className="sr-only">Your question</label>
+              <textarea ref={textareaRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value.slice(0, 2000))} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendQuestion(event); } }} rows={2} maxLength={2000} placeholder={mode === 'general' ? 'Ask a study question…' : 'Ask something from your course materials…'} className="max-h-40 min-h-[54px] w-full resize-y border-0 bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-slate-400 focus:ring-0" />
+              <div className="flex items-center justify-between gap-2 px-1 pb-1">
+                <span className="text-[11px] text-mute">Enter to send · Shift+Enter for a new line · {question.length}/2000</span>
+                <button type="submit" disabled={isAsking || !question.trim()} aria-label="Send question" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="w-4 h-4" /></button>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setQuestion('')}
-              disabled={isAsking || !question}
-              className="p-3.5 rounded-2xl border border-border bg-white text-mute hover:bg-forest-50 hover:text-forest-700 hover:border-forest-200 transition-all disabled:opacity-40 disabled:pointer-events-none"
-              aria-label="Clear input"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (question.trim()) handleSend(new Event('submit'));
-              }}
-              disabled={isAsking || !question.trim()}
-              className="btn-primary !px-4 !py-3.5 rounded-2xl shrink-0 disabled:opacity-50 disabled:pointer-events-none"
-              aria-label="Send message"
-            >
-              {isAsking ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <Send className="w-5 h-5" />
-              )}
-            </button>
           </form>
-        </div>
+        </section>
+
+        <aside className="space-y-4 xl:min-h-0 xl:overflow-y-auto xl:overscroll-contain">
+          {mode === 'course' ? <section className="rounded-2xl border border-border bg-white p-5">
+            <div className="mb-4"><h2 className="text-sm font-semibold text-ink">Answer from</h2><p className="mt-1 text-xs text-mute">Choose a course and its source PDFs.</p></div>
+            <label htmlFor="ask-course" className="mb-1.5 block text-xs font-medium text-slate-600">Course</label>
+            <select id="ask-course" value={courseId} onChange={(event) => { setCourseId(event.target.value); setMessages([]); }} className="input-field !py-2.5" disabled={coursesLoading || !courses.length}>
+              {!courses.length && <option value="">No courses yet</option>}
+              {courses.map((course) => <option key={course._id} value={course._id}>{course.title}{course.code ? ` · ${course.code}` : ''}</option>)}
+            </select>
+            <div className="mt-5 flex items-center justify-between gap-2"><p className="text-xs font-medium text-slate-600">PDF materials</p>{courseMaterials.length > 0 && <button type="button" onClick={setAllMaterials} className="text-xs font-medium text-forest-700 hover:underline">{hasAllMaterials ? 'Clear all' : 'Select all'}</button>}</div>
+            {materialsLoading ? <div className="flex justify-center py-6"><Spinner size="w-5 h-5" /></div> : courseMaterials.length ? <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+              {courseMaterials.map((material) => <label key={material._id} className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2.5 hover:bg-slate-50"><input type="checkbox" checked={selectedMaterialIds.includes(material._id)} onChange={() => toggleMaterial(material._id)} className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" /><span className="min-w-0"><span className="block break-words text-xs font-medium text-slate-700">{material.fileName}</span><span className="mt-1 block text-[10px] text-mute">{material.pageCount || 0} pages</span></span></label>)}
+            </div> : <div className="mt-3 rounded-xl bg-slate-50 p-3"><p className="text-xs leading-5 text-mute">No PDFs are linked to this course yet.</p><Link to="/materials/upload" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-forest-700 hover:underline">Upload a PDF<FileText className="w-3.5 h-3.5" /></Link></div>}
+            {courseMaterials.length > 0 && <p className="mt-3 text-[11px] leading-5 text-mute">Only selected materials are searched. References show the file and page used.</p>}
+          </section> : <section className="rounded-2xl border border-border bg-white p-5">
+            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Sparkles className="w-4 h-4" /></div>
+            <h2 className="text-sm font-semibold text-ink">General AI</h2>
+            <p className="mt-1 text-xs leading-5 text-mute">This mode answers from general knowledge. It does not search or cite your uploaded files.</p>
+            <button type="button" onClick={() => switchMode('course')} className="mt-4 text-xs font-medium text-forest-700 hover:underline">Ask from a course instead</button>
+          </section>}
+          <section className="rounded-2xl border border-border bg-white p-5">
+            <div className="flex items-center gap-2 text-sm font-medium text-ink"><BookOpen className="w-4 h-4 text-slate-500" />{mode === 'course' ? 'Course answers' : 'Study prompts'}</div>
+            <p className="mt-2 text-xs leading-5 text-mute">{mode === 'course' ? 'Course mode uses the selected files as evidence and shows only the source passages referenced in the response.' : 'Ask for a worked explanation, a comparison, a short summary or a few revision questions.'}</p>
+          </section>
+        </aside>
       </div>
     </div>
   );

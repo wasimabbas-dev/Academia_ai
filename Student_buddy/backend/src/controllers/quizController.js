@@ -6,27 +6,50 @@ const { generateQuizQuestions } = require('../services/gemini');
 // Create a new quiz (usually AI-generated later, but manual for now)
 exports.createQuiz = async (req, res, next) => {
     try {
-        if (!req.body.title || !req.body.course) {
-            return res.status(400).json({ message: 'title and course are required' });
+        const { title, course: courseId, questions = [] } = req.body;
+        if (typeof title !== 'string' || !title.trim() || title.trim().length > 120 || !courseId) {
+            return res.status(400).json({ message: 'A title (up to 120 characters) and course are required.' });
         }
-        const course = await Course.findOne({ _id: req.body.course, user: req.user._id });
+        if (!Array.isArray(questions) || questions.length > 20) {
+            return res.status(400).json({ message: 'A quiz may contain up to 20 questions.' });
+        }
+        const course = await Course.findOne({ _id: courseId, user: req.user._id });
         if (!course) return res.status(404).json({ message: 'Course not found' });
-        const questions = Array.isArray(req.body.questions) ? req.body.questions : [];
+        for (const question of questions) {
+            if (!question || typeof question !== 'object' || typeof question.questionText !== 'string' || !question.questionText.trim() || question.questionText.length > 600 || !Array.isArray(question.options) || question.options.length !== 4 || question.options.some((option) => typeof option !== 'string' || !option.trim() || option.length > 300) || !question.options.includes(question.correctAnswer)) {
+                return res.status(400).json({ message: 'Each quiz question needs text, four options, and a valid correct answer.' });
+            }
+        }
+        const safeQuestions = questions.map((question) => ({
+            questionText: question.questionText.trim(),
+            options: question.options.map((option) => String(option).trim()),
+            correctAnswer: question.correctAnswer,
+            explanation: typeof question.explanation === 'string' ? question.explanation.trim().slice(0, 1200) : '',
+        }));
+        if (safeQuestions.some((question) => new Set(question.options.map((option) => option.toLowerCase())).size !== 4 || !question.options.includes(question.correctAnswer))) {
+            return res.status(400).json({ message: 'Question options must be unique and include the correct answer.' });
+        }
         const quiz = await Quiz.create({
-            ...req.body,
+            title: title.trim(),
             user: req.user._id,
             course: course._id,
-            questions,
-            status: questions.length ? 'ready' : 'generating',
+            questions: safeQuestions,
+            status: safeQuestions.length ? 'ready' : 'generating',
         });
-        res.status(201).json(quiz);
+        const safeQuiz = quiz.toObject();
+        safeQuiz.questions = safeQuiz.questions.map(({ _id, questionText, options, explanation }) => ({ _id, questionText, options, explanation }));
+        res.status(201).json(safeQuiz);
     } catch (err) { next(err); }
 };
 
 // Get all quizzes for the logged-in user
 exports.getQuizzes = async (req, res) => {
     try {
-        const quizzes = await Quiz.find({ user: req.user._id }).populate('course', 'title code');
+        const quizzes = await Quiz.find({ user: req.user._id }).populate('course', 'title code').lean();
+        for (const quiz of quizzes) {
+            quiz.questions = (quiz.questions || []).map(({ _id, questionText, options, explanation }) => ({ _id, questionText, options, explanation }));
+            delete quiz.userAnswers;
+        }
         res.json(quizzes);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -34,8 +57,9 @@ exports.getQuizzes = async (req, res) => {
 };
 
 // Submit a quiz (calculate score)
-exports.submitQuiz = async (req, res) => {
+exports.submitQuiz = async (req, res, next) => {
     try {
+        if (!requireObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid quiz ID.' });
         const quiz = await Quiz.findOne({ _id: req.params.id, user: req.user._id });
         if (!quiz) return res.status(404).json({ message: 'Quiz not found' });
 
@@ -44,7 +68,11 @@ exports.submitQuiz = async (req, res) => {
         }
 
         // req.body.answers is an array of strings matching the question order
+        if (quiz.status !== 'ready') return res.status(409).json({ message: 'This quiz is not ready to submit.' });
         const userAnswers = req.body.answers;
+        if (!Array.isArray(userAnswers) || userAnswers.length !== quiz.questions.length || userAnswers.some((answer, index) => typeof answer !== 'string' || !quiz.questions[index].options.includes(answer))) {
+            return res.status(400).json({ message: 'Submit one valid option for every question.' });
+        }
         let correctCount = 0;
 
         quiz.questions.forEach((q, index) => {
@@ -60,22 +88,33 @@ exports.submitQuiz = async (req, res) => {
 
         await quiz.save();
         res.json({ message: 'Quiz submitted', score: quiz.score, quiz });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };
 
 // Get quiz result by ID
-exports.getQuizResult = async (req, res) => {
+exports.getQuizResult = async (req, res, next) => {
     try {
+        if (!requireObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid quiz ID.' });
         const quiz = await Quiz.findOne({ _id: req.params.id, user: req.user._id }).populate('course', 'title');
         if (!quiz) return res.status(404).json({ message: 'Quiz not found' });
+        if (quiz.status !== 'completed') return res.status(409).json({ message: 'Quiz results are available after you submit the quiz.' });
 
         res.json(quiz);
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };
+
+exports.deleteQuiz = async (req, res, next) => {
+    try {
+        if (!requireObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid quiz ID.' });
+        const quiz = await Quiz.findOneAndDelete({ _id: req.params.id, user: req.user._id });
+        if (!quiz) return res.status(404).json({ message: 'Quiz not found.' });
+        res.json({ message: 'Quiz deleted.' });
+    } catch (err) { next(err); }
+};
+
+function requireObjectId(value) {
+    return require('mongoose').Types.ObjectId.isValid(value);
+}
 
 // Generate AI quiz from course materials
 exports.generateQuiz = async (req, res, next) => {
@@ -85,11 +124,12 @@ exports.generateQuiz = async (req, res, next) => {
         if (!courseId) {
             return res.status(400).json({ message: 'courseId is required' });
         }
+        if (!requireObjectId(courseId)) return res.status(400).json({ message: 'Invalid course ID.' });
         const course = await Course.findOne({ _id: courseId, user: req.user._id });
         if (!course) return res.status(404).json({ message: 'Course not found' });
 
-        const numQ = parseInt(numQuestions, 10);
-        if (!numQ || numQ < 1 || numQ > 20) {
+        const numQ = Number(numQuestions);
+        if (!Number.isInteger(numQ) || numQ < 1 || numQ > 20) {
             return res.status(400).json({ message: 'numQuestions must be between 1 and 20' });
         }
 
@@ -103,16 +143,15 @@ exports.generateQuiz = async (req, res, next) => {
 
         // Combine all extracted text and chunks into context
         let contextText = '';
+        const maxContextChars = 30000;
         for (const material of materials) {
-            if (material.extractedText) {
-                contextText += `\n--- ${material.fileName} ---\n${material.extractedText}\n`;
+            for (const chunk of material.chunks || []) {
+                if (contextText.length >= maxContextChars) break;
+                contextText += `\n--- ${material.fileName}${chunk.page ? `, page ${chunk.page}` : ''} ---\n${chunk.text}\n`;
             }
-            if (material.chunks && material.chunks.length) {
-                for (const chunk of material.chunks) {
-                    contextText += `\n[chunk] ${chunk.text}\n`;
-                }
-            }
+            if (contextText.length >= maxContextChars) break;
         }
+        contextText = contextText.slice(0, maxContextChars);
 
         if (!contextText.trim()) {
             return res.status(400).json({ message: 'No text content found in materials' });
@@ -136,13 +175,15 @@ exports.generateQuiz = async (req, res, next) => {
             quiz.status = 'ready';
             await quiz.save();
 
-            res.json({ message: 'Quiz generated successfully', quiz });
+            const safeQuiz = quiz.toObject();
+            safeQuiz.questions = safeQuiz.questions.map(({ _id, questionText, options, explanation }) => ({ _id, questionText, options, explanation }));
+            res.json({ message: 'Quiz generated successfully', quiz: safeQuiz });
         } catch (geminiErr) {
             // Update status to 'failed' on Gemini error
             quiz.status = 'failed';
             await quiz.save();
-            console.error('❌ Quiz generation failed:', geminiErr.message);
-            res.status(500).json({ message: 'Quiz generation failed', error: geminiErr.message });
+            console.error('Quiz generation failed:', geminiErr.message);
+            res.status(geminiErr.statusCode || 502).json({ message: geminiErr.message || 'Quiz generation failed. Please try again.' });
         }
     } catch (err) {
         next(err);

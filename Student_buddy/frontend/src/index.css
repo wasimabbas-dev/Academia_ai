@@ -172,6 +172,62 @@
 .dark .hover\:text-ink:hover { color: var(--text); }
 
 /* ============================================================
+   Floating AI chat & Ask AI page — dark-mode background fixes
+   Arbitrary-opacity whites (bg-white/80, /90, /95) do not
+   auto re-theme via .dark .bg-white, so override them here.
+   ============================================================ */
+.dark .bg-white\/80,
+.dark .bg-white\/90,
+.dark .bg-white\/95,
+.dark .bg-white\/60 {
+  background-color: var(--surface);
+}
+
+/* Forest-tinted panels re-theme to a dark surface tint. */
+.dark .bg-forest-50\/40,
+.dark .bg-forest-50\/60 {
+  background-color: rgba(15, 23, 42, 0.55);
+}
+
+/* Keep source/citation chips readable in dark. */
+.dark .bg-forest-50 {
+  background-color: var(--forest-50);
+}
+
+/* Keep the Ask AI workspace readable in both themes without changing its
+   light palette or turning the conversation into a second page scroller. */
+.dark .ask-ai-page .bg-slate-50,
+.dark .ask-ai-page .bg-slate-50\/70,
+.dark .ask-ai-page .bg-slate-100 {
+  background-color: #0f172a;
+}
+.dark .ask-ai-page .bg-blue-50,
+.dark .ask-ai-page .bg-indigo-50,
+.dark .ask-ai-page .bg-blue-50\/50 {
+  background-color: #172554;
+}
+.dark .ask-ai-page .text-slate-400,
+.dark .ask-ai-page .text-slate-500,
+.dark .ask-ai-page .text-slate-600,
+.dark .ask-ai-page .text-slate-700 {
+  color: #cbd5e1;
+}
+.dark .ask-ai-page .border-slate-100,
+.dark .ask-ai-page .border-slate-200,
+.dark .ask-ai-page .border-slate-300 {
+  border-color: #334155;
+}
+.dark .ask-ai-page .hover\:bg-slate-50:hover,
+.dark .ask-ai-page .hover\:bg-blue-50\/50:hover {
+  background-color: #1e293b;
+}
+.dark .ask-ai-page textarea {
+  color: var(--text);
+}
+
+/* Ensure form inputs stay dark-aware (already covered by .dark .input-field). */
+
+/* ============================================================
    Base layer
    ============================================================ */
 @layer base {
@@ -221,12 +277,12 @@
   .field-error-text { @apply mt-1 text-body-xs text-error-dark; }
 
   .section-header { @apply mb-6 flex items-center gap-3; }
-  .section-title { @apply font-serif text-xl font-bold text-ink tracking-tight; }
+  .section-title { @apply font-body text-lg font-semibold text-ink tracking-tight; }
   .section-subtitle { @apply text-body-sm text-mute; }
 
   .page-container { @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6; }
   .page-header { @apply mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4; }
-  .page-title { @apply font-serif text-2xl font-bold text-ink tracking-tight; }
+  .page-title { @apply font-body text-2xl font-semibold text-ink tracking-tight; }
   .page-description { @apply text-body-sm text-mute mt-1 sm:mt-0; }
 
   .stats-grid { @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5; }
@@ -250,7 +306,7 @@
   .modal-backdrop { @apply absolute inset-0 bg-ink/30 backdrop-blur-sm transition-opacity; }
   .modal-content { @apply relative bg-white rounded-3xl shadow-soft border border-border max-w-lg w-full max-h-[90vh] overflow-y-auto animate-scale-in; }
   .modal-header { @apply px-6 py-5 border-b border-border flex items-center justify-between; }
-  .modal-title { @apply font-serif text-lg font-bold text-ink; }
+  .modal-title { @apply font-body text-lg font-semibold text-ink; }
   .modal-body { @apply px-6 py-5; }
   .modal-footer { @apply px-6 py-4 border-t border-border flex items-center justify-end gap-3; }
 

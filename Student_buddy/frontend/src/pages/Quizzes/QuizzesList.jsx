@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useQuizzes } from '../../hooks/useQuizzes';
 import { useCourses } from '../../hooks/useCourses';
@@ -26,6 +26,10 @@ export default function QuizzesList() {
   const [numQuestions, setNumQuestions] = useState(5);
   const [generating, setGenerating] = useState(false);
   const [courseFilter, setCourseFilter] = useState('');
+  const [startQuiz, setStartQuiz] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
 
   const { addToast } = useToast();
 
@@ -65,18 +69,40 @@ export default function QuizzesList() {
       addToast('Please select a course', 'error');
       return;
     }
+    const count = Number(numQuestions);
+    if (!Number.isInteger(count) || count < 1 || count > 20) {
+      addToast('Choose between 1 and 20 questions', 'error');
+      return;
+    }
     setGenerating(true);
     try {
-      await quizAPI.generate({ courseId, numQuestions });
+      const response = await quizAPI.generate({ courseId, numQuestions: count });
       addToast('Quiz generated successfully', 'success');
       setModalOpen(false);
       setNumQuestions(5);
       setCourseId('');
       await refetch();
+      setStartQuiz(response.data?.quiz || null);
     } catch (err) {
       addToast(err.response?.data?.message || 'Quiz generation failed', 'error');
+      await refetch();
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await quizAPI.delete(deleteTarget._id);
+      addToast('Quiz deleted.', 'success');
+      setDeleteTarget(null);
+      await refetch();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Could not delete this quiz.', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -173,7 +199,7 @@ export default function QuizzesList() {
                 </div>
                 <div className="card-grid">
                   {quizzes.map((quiz) => (
-                    <QuizCard key={quiz._id} quiz={quiz} />
+                    <QuizCard key={quiz._id} quiz={quiz} onDelete={setDeleteTarget} />
                   ))}
                 </div>
               </section>
@@ -222,9 +248,7 @@ export default function QuizzesList() {
                 id="gen-num"
                 type="number"
                 value={numQuestions}
-                onChange={(e) =>
-                  setNumQuestions(parseInt(e.target.value) || 5)
-                }
+                onChange={(e) => setNumQuestions(e.target.value === '' ? '' : Number(e.target.value))}
                 min="1"
                 max="20"
                 className="input-field w-full"
@@ -263,6 +287,31 @@ export default function QuizzesList() {
               </Button>
             </div>
           </form>
+        </div>
+      </Modal>
+
+      <Modal isOpen={Boolean(startQuiz)} onClose={() => setStartQuiz(null)}>
+        <div className="p-6 sm:p-7">
+          <div className="w-11 h-11 rounded-xl bg-forest-50 text-forest-700 flex items-center justify-center mb-5"><GraduationCap className="w-5 h-5" /></div>
+          <h2 className="text-xl font-semibold text-ink">Your quiz is ready</h2>
+          <p className="text-sm text-mute mt-2">{startQuiz?.title} · {startQuiz?.questions?.length || 0} questions</p>
+          <p className="text-sm text-ink mt-5">Would you like to start now?</p>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-7">
+            <Button variant="secondary" onClick={() => setStartQuiz(null)}>Later</Button>
+            <Button onClick={() => { const quiz = startQuiz; setStartQuiz(null); navigate(`/quizzes/${quiz._id}/attempt`); }}>Start quiz</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={Boolean(deleteTarget)} onClose={() => !deleting && setDeleteTarget(null)}>
+        <div className="p-6 sm:p-7">
+          <div className="w-11 h-11 rounded-xl bg-error-light text-error-dark flex items-center justify-center mb-5"><AlertCircle className="w-5 h-5" /></div>
+          <h2 className="text-xl font-semibold text-ink">Delete this quiz?</h2>
+          <p className="text-sm text-mute mt-2"><span className="font-medium text-ink">{deleteTarget?.title}</span> and its recorded score will be permanently removed.</p>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-7">
+            <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</Button>
+            <Button variant="danger" onClick={handleDelete} disabled={deleting}>{deleting ? <><Spinner size="w-4 h-4" />Deleting…</> : 'Delete quiz'}</Button>
+          </div>
         </div>
       </Modal>
     </div>

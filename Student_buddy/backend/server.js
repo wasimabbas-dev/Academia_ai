@@ -1,9 +1,7 @@
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
-
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const { securityHeaders, createRateLimiter } = require('./src/middleware/security');
 const connectDB = require('./src/config/db');
 const authRoutes = require('./src/routes/auth'); // <-- This is the missing route!
 const courseRoutes = require('./src/routes/course');
@@ -18,8 +16,19 @@ const ragRoutes = require('./src/routes/rag');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(securityHeaders);
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim()).filter(Boolean);
+app.use(cors({ origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS.'));
+}, credentials: false }));
+app.use(express.json({ limit: '64kb' }));
+app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+app.use('/api', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 300, bucket: 'api' }));
+app.use('/api/auth', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 30, bucket: 'auth' }));
+app.use('/api/rag/ask', createRateLimiter({ windowMs: 60 * 1000, limit: 12, bucket: 'rag' }));
+app.use('/api/quizzes/generate', createRateLimiter({ windowMs: 60 * 1000, limit: 4, bucket: 'quiz-generation' }));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
@@ -34,12 +43,9 @@ app.use('/api/materials', materialRoutes);
 app.use('/api/timetable', timetableRoutes);   // NEW
 app.use('/api/rag', ragRoutes);               // NEW — RAG
 
+// Global error handler (must follow routes)
+app.use(require('./src/middleware/errorHandler'));
+
 connectDB().then(() => {
     app.listen(PORT, () => console.log(`Server on ${PORT}`));
 });
-
-// Global error handler (must be last, after all routes)
-app.use(require('./src/middleware/errorHandler'));
-
-
-

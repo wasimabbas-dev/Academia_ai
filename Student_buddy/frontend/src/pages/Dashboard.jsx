@@ -1,334 +1,110 @@
 import { useDashboard } from '../hooks/useDashboard';
 import { useCourses } from '../hooks/useCourses';
+import { useTasks } from '../hooks/useTasks';
+import { useTimetable } from '../hooks/useTimetable';
 import { useAuth } from '../hooks/useAuth';
-import { EmptyState, Spinner, Badge, ProgressBar } from '../components/ui';
+import { EmptyState, Spinner, ProgressBar } from '../components/ui';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  BookOpen,
-  CheckCircle2,
-  Calendar,
-  Clock,
-  ArrowRight,
-  FileText,
-  GraduationCap,
-  Sparkles,
-  Flame,
-  ChevronRight,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Clock3, FileText, GraduationCap, Sparkles } from 'lucide-react';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function StatCard({ icon: Icon, label, value, detail, tint = 'blue', children }) {
+  const tints = {
+    blue: 'bg-blue-50 text-blue-700', indigo: 'bg-indigo-50 text-indigo-700',
+    cyan: 'bg-cyan-50 text-cyan-700', green: 'bg-emerald-50 text-emerald-700',
+  };
+  return <div className="rounded-2xl border border-border bg-white p-5 shadow-card">
+    <div className="flex items-start justify-between gap-3"><div><p className="text-xs text-mute">{label}</p><p className="mt-2 text-2xl font-semibold tracking-tight text-ink">{value}</p></div><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tints[tint]}`}><Icon className="w-5 h-5" /></span></div>
+    {children || <p className="mt-2 text-xs text-mute">{detail}</p>}
+  </div>;
+}
 
 export default function Dashboard() {
-  const { data: statsData, loading, error } = useDashboard();
-  const { data: courses, loading: coursesLoading } = useCourses();
+  const { data: stats, loading: statsLoading, error } = useDashboard();
+  const { data: courses = [], loading: coursesLoading } = useCourses();
+  const { data: tasks = [], loading: tasksLoading } = useTasks();
+  const { data: timetable = [], loading: timetableLoading } = useTimetable();
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  if (loading || coursesLoading) {
-    return (
-      <div className="page-container flex justify-center py-20">
-        <div className="flex flex-col items-center gap-3">
-          <Spinner size="w-8 h-8" />
-          <p className="text-body-sm text-mute">Preparing your dashboard&hellip;</p>
-        </div>
-      </div>
-    );
-  }
+  if (statsLoading || coursesLoading || tasksLoading || timetableLoading) return <div className="page-container flex min-h-[50vh] items-center justify-center"><div className="flex flex-col items-center gap-3"><Spinner size="w-8 h-8" /><p className="text-sm text-mute">Loading your workspace…</p></div></div>;
+  if (error) return <div className="page-container"><div role="alert" className="rounded-2xl border border-error-light bg-error-light/30 p-5 text-sm text-error-text">{error}</div></div>;
 
-  if (error) {
-    return (
-      <div className="page-container text-center py-20">
-        <div className="inline-flex items-center gap-2 p-3 rounded-xl bg-error-light border border-error-light/50 text-error-text text-sm">
-          <span className="w-5 h-5 text-error-dark">!</span>
-          {error}
-        </div>
-      </div>
-    );
-  }
-
-  const stats = statsData || {
-    totalCourses: 0,
-    totalTasks: 0,
-    totalQuizzes: 0,
-    completedQuizzes: 0,
-    averageScore: 0,
-  };
-  const courseList = courses || [];
   const now = new Date();
-  const todayStr = `${DAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}`;
-  const todayDateOnly = todayStr.split(', ').slice(1).join(' ');
-
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const displayName = user?.name?.split(' ')[0] || 'Student';
-
-  // NOTE: The `upcoming` list and the today-schedule rows below are preserved
-  // verbatim from the existing file. They are pre-existing placeholder content
-  // in the current codebase and are outside the scope of this visual redesign.
-  const upcoming = [
-    { title: 'Introduction to Psychology', due: 'Tomorrow', type: 'Assignment', course: 'PSY 101', pct: 65 },
-    { title: 'Midterm Examination', due: 'Oct 14', type: 'Exam', course: 'CS 301', pct: 30 },
-    { title: 'Data Structures Problem Set', due: 'Oct 16', type: 'Assignment', course: 'CS 301', pct: 80 },
-  ];
+  const firstName = user?.name?.trim().split(/\s+/)[0] || 'there';
+  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const upcoming = tasks.filter((task) => task.status !== 'completed' && task.dueDate)
+    .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).slice(0, 5);
+  const todaysClasses = timetable.filter((entry) => entry.day === FULL_DAYS[now.getDay()])
+    .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
 
   return (
-    <div className="page-container">
-      {/* ================= HEADER ================= */}
-      <header className="page-header mb-8">
+    <div className="page-container max-w-[1440px]">
+      <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-forest-700 uppercase tracking-[0.14em] mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
-            {greeting}, {displayName}
-          </p>
-          <h1 className="font-serif text-3xl sm:text-4xl text-ink tracking-tight leading-tight">
-            Academic Overview
-          </h1>
-          <p className="text-body-sm text-mute mt-2">{todayStr}</p>
+          <p className="text-sm text-mute">{greeting}, {firstName}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Your academic overview</h1>
+          <p className="mt-2 text-sm text-mute">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
         </div>
-        <Link
-          to="/courses"
-          className="btn-secondary gap-2 text-sm self-start sm:self-auto"
-        >
-          View all courses
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/ask" className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700"><Sparkles className="w-4 h-4" />Ask AI</Link>
+          <Link to="/materials/upload" className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><FileText className="w-4 h-4" />Upload material</Link>
+        </div>
       </header>
 
-      {/* ================= STAT CARDS ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-        {/* Courses */}
-        <div className="card">
-          <div className="w-10 h-10 rounded-xl bg-forest-100 text-forest-700 flex items-center justify-center mb-4">
-            <BookOpen className="w-5 h-5" />
-          </div>
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-            Total Courses
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink mt-1">
-            {stats.totalCourses}
-          </p>
-          <p className="text-body-xs text-mute mt-1">Active this term</p>
-        </div>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Academic summary">
+        <StatCard icon={BookOpen} label="Courses" value={stats?.totalCourses || 0} detail="In your workspace" />
+        <StatCard icon={CalendarDays} label="Open tasks" value={stats?.pendingTasks ?? stats?.totalTasks ?? 0} detail="Assignments, quizzes and exams" tint="indigo" />
+        <StatCard icon={GraduationCap} label="Quiz performance" value={`${stats?.averageScore || 0}%`} tint="cyan">
+          <div className="mt-3"><div className="mb-1.5 flex justify-between text-[11px] text-mute"><span>{stats?.completedQuizzes || 0} completed</span><span>{stats?.totalQuizzes || 0} total</span></div><ProgressBar percentage={stats?.averageScore || 0} variant="success" /></div>
+        </StatCard>
+        <StatCard icon={FileText} label="Study materials" value={stats?.totalMaterials || 0} detail="PDFs linked to your courses" tint="green" />
+      </section>
 
-        {/* Tasks */}
-        <div className="card">
-          <div className="w-10 h-10 rounded-xl bg-terra-100 text-terra-700 flex items-center justify-center mb-4">
-            <CheckCircle2 className="w-5 h-5" />
+      <div className="mt-7 grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section className="overflow-hidden rounded-2xl border border-border bg-white xl:col-span-7">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
+            <div><h2 className="text-base font-semibold text-ink">Upcoming tasks</h2><p className="mt-1 text-xs text-mute">Your next due items</p></div>
+            <Link to="/tasks" className="inline-flex items-center gap-1 text-sm font-medium text-forest-700 hover:text-forest-800">All tasks<ArrowRight className="w-4 h-4" /></Link>
           </div>
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-            Pending Tasks
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink mt-1">
-            {stats.totalTasks}
-          </p>
-          <p className="text-body-xs text-mute mt-1">Assignments &amp; exams</p>
-        </div>
+          {upcoming.length ? <ul className="divide-y divide-border">
+            {upcoming.map((task) => {
+              const due = new Date(task.dueDate);
+              const overdue = due < dayStart;
+              return <li key={task._id} className="flex items-center gap-4 px-5 py-4 sm:px-6">
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-blue-50 text-blue-700'}`}><Clock3 className="w-4 h-4" /></span>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{task.title}</p><p className="mt-1 truncate text-xs text-mute">{task.course?.title || 'Course'} · {task.type}</p></div>
+                <span className={`shrink-0 text-right text-xs ${overdue ? 'font-medium text-rose-700' : 'text-mute'}`}>{overdue ? 'Overdue · ' : ''}{due.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              </li>;
+            })}
+          </ul> : <div className="px-5 py-10 text-center"><p className="text-sm font-medium text-ink">You’re clear for now</p><p className="mt-1 text-sm text-mute">New assignments and deadlines will show up here.</p><button type="button" onClick={() => navigate('/tasks')} className="mt-4 text-sm font-medium text-forest-700 hover:underline">Add a task</button></div>}
+        </section>
 
-        {/* Quizzes */}
-        <div className="card">
-          <div className="w-10 h-10 rounded-xl bg-sage-200 text-sage-500 flex items-center justify-center mb-4">
-            <GraduationCap className="w-5 h-5" />
+        <section className="overflow-hidden rounded-2xl border border-border bg-white xl:col-span-5">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
+            <div><h2 className="text-base font-semibold text-ink">Today’s timetable</h2><p className="mt-1 text-xs text-mute">{FULL_DAYS[now.getDay()]}</p></div>
+            <Link to="/timetable" className="inline-flex items-center gap-1 text-sm font-medium text-forest-700 hover:text-forest-800">Timetable<ArrowRight className="w-4 h-4" /></Link>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-              Quizzes Taken
-            </p>
-          </div>
-          <p className="font-serif text-2xl font-bold text-ink mt-1">
-            {stats.completedQuizzes}
-          </p>
-          <div className="mt-3">
-            <div className="flex justify-between text-[10px] font-semibold text-mute mb-1.5">
-              <span>Average score</span>
-              <span className="text-ink">{stats.averageScore}%</span>
-            </div>
-            <ProgressBar
-              percentage={stats.averageScore || 0}
-              variant="success"
-            />
-          </div>
-        </div>
+          {todaysClasses.length ? <ul className="divide-y divide-border">
+            {todaysClasses.map((entry) => <li key={entry._id} className="flex items-center gap-4 px-5 py-4 sm:px-6"><div className="w-12 shrink-0 text-xs font-medium tabular-nums text-slate-500">{entry.startTime}</div><span className="h-9 w-1 rounded-full bg-blue-500" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{entry.course?.title || 'Course'}</p><p className="mt-1 text-xs text-mute">Until {entry.endTime}{entry.room ? ` · ${entry.room}` : ''}</p></div></li>)}
+          </ul> : <div className="px-5 py-10 text-center"><CalendarDays className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-3 text-sm font-medium text-ink">No classes scheduled today</p><p className="mt-1 text-sm text-mute">Your timetable entries appear here.</p></div>}
+        </section>
 
-        {/* Streak */}
-        <div className="card">
-          <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300 flex items-center justify-center mb-4">
-            <Flame className="w-5 h-5" />
-          </div>
-          <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
-            Study Streak
-          </p>
-          <p className="font-serif text-2xl font-bold text-ink mt-1">5 days</p>
-          <p className="text-body-xs text-mute mt-1">Keep the momentum going</p>
-        </div>
-      </div>
+        <section className="rounded-2xl border border-border bg-white xl:col-span-8">
+          <div className="flex items-center justify-between px-5 py-4 sm:px-6"><div><h2 className="text-base font-semibold text-ink">Your courses</h2><p className="mt-1 text-xs text-mute">A quick view of your course materials</p></div><Link to="/courses" className="inline-flex items-center gap-1 text-sm font-medium text-forest-700">All courses<ArrowRight className="w-4 h-4" /></Link></div>
+          {courses.length ? <div className="grid grid-cols-1 gap-3 border-t border-border p-4 sm:grid-cols-2 sm:p-5">
+            {courses.slice(0, 4).map((course) => <Link key={course._id} to={`/courses/${course._id}`} className="flex items-center gap-3 rounded-xl border border-border p-4 transition hover:border-forest-200 hover:bg-forest-50/50"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-700">{course.code?.slice(0, 2) || 'C'}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-ink">{course.title}</span><span className="mt-1 block truncate text-xs text-mute">{course.code || 'Course'} · {course.materialCount || 0} materials</span></span><ArrowRight className="h-4 w-4 shrink-0 text-slate-400" /></Link>)}
+          </div> : <div className="border-t border-border p-5"><EmptyState title="Start with a course" subtitle="Add your courses to connect materials, quizzes and tasks." action={{ label: 'Add a course', onClick: () => navigate('/courses') }} icon={<BookOpen className="w-10 h-10 text-forest-700" />} /></div>}
+        </section>
 
-      {/* ================= MAIN GRID ================= */}
-      <div className="dashboard-grid">
-        {/* Schedule */}
-        <div className="lg:col-span-8">
-          <div className="flex items-center justify-between mb-4 gap-3">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-forest-700" />
-              <h2 className="font-serif font-bold text-lg text-ink">
-                Today&apos;s Schedule
-              </h2>
-            </div>
-            <div className="flex items-center gap-3">
-              <p className="text-[11px] text-mute hidden sm:block">{todayDateOnly}</p>
-              <Link
-                to="/timetable"
-                className="inline-flex items-center gap-1 text-xs font-medium text-forest-700 hover:text-forest-800 transition-colors"
-              >
-                Timetable
-                <ChevronRight className="w-3 h-3" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-white overflow-hidden shadow-card">
-            <table className="table w-full">
-              <thead>
-                <tr>
-                  <th className="w-24">Time</th>
-                  <th>Course</th>
-                  <th className="text-right">Location</th>
-                  <th className="w-24">Type</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  { time: '09:00 AM', course: 'Introduction to Psychology', loc: 'Hall A', type: 'Lecture' },
-                  { time: '11:00 AM', course: 'Data Structures', loc: 'Lab 3', type: 'Practical' },
-                  { time: '02:00 PM', course: 'English Literature', loc: 'Room 204', type: 'Seminar' },
-                ].map((s, i) => (
-                  <tr key={i}>
-                    <td className="font-medium text-ink whitespace-nowrap">{s.time}</td>
-                    <td className="text-ink">{s.course}</td>
-                    <td className="text-right text-mute whitespace-nowrap">{s.loc}</td>
-                    <td>
-                      <Badge variant="default">{s.type}</Badge>
-                    </td>
-                  </tr>
-                ))}
-                <tr>
-                  <td colSpan="4" className="text-center py-8 text-mute">
-                    No more classes scheduled for today.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Side column */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Deadlines */}
-          <div className="rounded-2xl border border-border bg-white overflow-hidden shadow-card">
-            <div className="p-5 border-b border-border flex items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <FileText className="w-4 h-4 text-forest-700" />
-                  <h2 className="font-serif font-bold text-lg text-ink">
-                    Upcoming Deadlines
-                  </h2>
-                </div>
-                <p className="text-[11px] text-mute">Next 7 days</p>
-              </div>
-              <Link
-                to="/tasks"
-                className="inline-flex items-center gap-1 text-xs font-medium text-forest-700 hover:text-forest-800 transition-colors shrink-0"
-              >
-                All
-                <ChevronRight className="w-3 h-3" />
-              </Link>
-            </div>
-            <div className="divide-y divide-border">
-              {upcoming.map((item, i) => (
-                <div key={i} className="p-5">
-                  <div className="flex justify-between items-start mb-1 gap-2">
-                    <h3 className="text-sm font-medium text-ink leading-snug">
-                      {item.title}
-                    </h3>
-                    <Badge variant="terra" className="!text-[10px] shrink-0">
-                      {item.due}
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-mute mb-2.5">
-                    {item.type} &bull; {item.course}
-                  </p>
-                  <ProgressBar percentage={item.pct} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Courses list */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-serif font-bold text-lg text-ink">Your Courses</h2>
-              {courseList.length > 0 && (
-                <Link
-                  to="/courses"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-forest-700 hover:text-forest-800 transition-colors"
-                >
-                  All
-                  <ChevronRight className="w-3 h-3" />
-                </Link>
-              )}
-            </div>
-
-            {courseList.length === 0 ? (
-              <EmptyState
-                title="No courses yet"
-                subtitle="Browse the course catalogue to begin tracking progress."
-                action={{ label: 'Browse courses', onClick: () => navigate('/courses') }}
-                icon={<BookOpen className="w-10 h-10 text-forest-700" />}
-              />
-            ) : (
-              <div className="space-y-2.5">
-                {courseList.slice(0, 4).map((c) => (
-                  <Link
-                    key={c._id}
-                    to={`/courses/${c._id}`}
-                    className="group flex items-center gap-3 p-3 rounded-xl border border-border bg-white hover:bg-forest-100 hover:border-forest-200 transition-colors"
-                  >
-                    <div className="w-9 h-9 rounded-lg bg-forest-100 text-forest-700 flex items-center justify-center font-semibold text-sm shrink-0">
-                      {c.code ? c.code.charAt(0) : 'C'}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-ink truncate">
-                        {c.title}
-                      </p>
-                      <p className="text-[11px] text-mute truncate">
-                        {c.code} &bull; {c.materialCount || 0} materials
-                      </p>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-mute group-hover:text-forest-700 transition-colors shrink-0" />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Quick actions */}
-          <div className="grid grid-cols-2 gap-3">
-            <Link
-              to="/ask"
-              className="btn-primary justify-center px-4 py-3 rounded-xl text-center text-sm font-medium gap-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              Ask AI
-            </Link>
-            <Link
-              to="/quizzes"
-              className="btn-secondary justify-center px-4 py-3 rounded-xl text-center text-sm font-medium gap-2"
-            >
-              <GraduationCap className="w-4 h-4" />
-              Quizzes
-            </Link>
-          </div>
-        </div>
+        <section className="rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 p-6 text-white xl:col-span-4">
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-blue-100">Need a hand?</p>
+          <h2 className="mt-2 text-xl font-semibold">Study with your own materials</h2>
+          <p className="mt-2 text-sm leading-6 text-blue-100">Ask a course question with page-linked sources, or get a general explanation.</p>
+          <Link to="/ask" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-blue-700 hover:bg-blue-50">Open Ask AI<Sparkles className="w-4 h-4" /></Link>
+        </section>
       </div>
     </div>
   );

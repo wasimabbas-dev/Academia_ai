@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useMaterials } from '../../hooks/useMaterials';
 import MaterialCard from '../../components/domain/MaterialCard';
-import { EmptyState, Button } from '../../components/ui';
+import { EmptyState, Button, Modal } from '../../components/ui';
 import { Spinner } from '../../components/ui/Spinner';
-import { Plus, AlertCircle, FileText, Search, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { Plus, AlertCircle, FileText, Search, Upload, X, BookOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useCourses } from '../../hooks/useCourses';
+import { materialAPI } from '../../api/materials';
+import { useToast } from '../../components/ui/Toast';
 
 export default function MaterialsList() {
   const { data, loading, error } = useMaterials();
@@ -13,6 +15,50 @@ export default function MaterialsList() {
   const [search, setSearch] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
   const [sortNewest, setSortNewest] = useState(true);
+  const [previewMaterial, setPreviewMaterial] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewText, setPreviewText] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [openingId, setOpeningId] = useState('');
+  const { addToast } = useToast();
+
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const closePreview = () => {
+    setPreviewMaterial(null);
+    setPreviewUrl('');
+    setPreviewText('');
+    setPreviewError('');
+  };
+
+  const openMaterial = async (material) => {
+    setOpeningId(material._id);
+    setPreviewMaterial(material);
+    setPreviewLoading(true);
+    setPreviewError('');
+    setPreviewUrl('');
+    setPreviewText('');
+    try {
+      const response = await materialAPI.openFile(material._id);
+      setPreviewUrl(URL.createObjectURL(response.data));
+    } catch (err) {
+      if (err.response?.status === 404) {
+        try {
+          const { data } = await materialAPI.getText(material._id);
+          setPreviewText(data.text || 'No extracted text is available for this material.');
+          addToast('This older upload has no saved PDF file. Showing its extracted text.', 'info');
+        } catch (textError) {
+          setPreviewError(textError.response?.data?.message || 'Could not open this study material.');
+        }
+      } else {
+        setPreviewError(err.response?.data?.message || 'Could not open this study material.');
+      }
+    } finally {
+      setPreviewLoading(false);
+      setOpeningId('');
+    }
+  };
 
   if (loading) {
     return (
@@ -147,11 +193,36 @@ export default function MaterialsList() {
         return (
           <div className="card-grid">
             {visible.map((material) => (
-              <MaterialCard key={material._id} material={material} />
+              <MaterialCard key={material._id} material={material} onOpen={openMaterial} opening={openingId === material._id} />
             ))}
           </div>
         );
       })()}
+
+      <Modal isOpen={Boolean(previewMaterial)} onClose={closePreview}>
+        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-border">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-ink truncate">{previewMaterial?.fileName || 'Study material'}</h2>
+            <p className="text-xs text-mute mt-1">{previewMaterial?.course?.title || 'Course material'}</p>
+          </div>
+          <button type="button" onClick={closePreview} aria-label="Close material preview" className="rounded-lg p-2 text-mute hover:bg-forest-50 hover:text-ink"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="p-3 sm:p-5">
+          {previewLoading ? (
+            <div className="h-[65vh] flex flex-col items-center justify-center gap-3 text-sm text-mute"><Spinner size="w-8 h-8" />Loading material…</div>
+          ) : previewUrl ? (
+            <iframe title={`PDF preview: ${previewMaterial?.fileName || 'study material'}`} src={previewUrl} className="w-full h-[72vh] rounded-xl border border-border bg-white" />
+          ) : previewText ? (
+            <div className="h-[72vh] overflow-y-auto rounded-xl border border-border bg-white p-5 sm:p-7">
+              <div className="mb-4 rounded-xl bg-warning-light/50 px-4 py-3 text-sm text-warning-text">This upload predates in-app PDF storage. This is the extracted text saved with it.</div>
+              <div className="flex items-center gap-2 text-xs text-mute mb-4"><BookOpen className="w-4 h-4" /> {previewMaterial?.pageCount || 0} pages · extracted text</div>
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-ink">{previewText}</pre>
+            </div>
+          ) : (
+            <div className="h-[45vh] flex items-center justify-center text-center"><p className="max-w-md text-sm text-error-text">{previewError || 'Unable to load this file.'}</p></div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

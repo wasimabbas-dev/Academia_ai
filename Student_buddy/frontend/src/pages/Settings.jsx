@@ -9,7 +9,15 @@ import {
   Monitor,
   Image as ImageIcon,
   Mail,
-  AlertCircle,
+  LogOut,
+  Settings as SettingsIcon,
+  Bell,
+  Lock,
+  Info,
+  Trash2,
+  ArrowRight,
+  LockKeyhole,
+  Globe,
 } from 'lucide-react';
 import { authAPI } from '../api/auth';
 
@@ -17,7 +25,7 @@ export default function Settings() {
   const { user, logout, updateUser } = useAuth();
   const { addToast } = useToast();
 
-  // Profile form state
+  // ==================== Profile form state ====================
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [studentId, setStudentId] = useState(user?.studentId || '');
@@ -26,18 +34,17 @@ export default function Settings() {
   const [bio, setBio] = useState(user?.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || null);
 
-  // Password form state
+  // ==================== Password form state ====================
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // Theme state — single source of truth (preserved byte-for-byte)
+  // ==================== Theme state ====================
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'system');
   const [isSaving, setIsSaving] = useState(false);
-  // Kept for a future upload endpoint. Never set to true by current UI,
-  // so the avatar picker can never be accidentally locked.
-  const [isUploading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [profileCompletion, setProfileCompletion] = useState(0);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   useEffect(() => {
     setName(user?.name || '');
@@ -67,12 +74,7 @@ export default function Settings() {
     setProfileCompletion(calculateProfileCompletion());
   }, [calculateProfileCompletion]);
 
-  // ============================================================
-  // THEME MECHANISM — preserved byte-for-byte from original.
-  // This is one of the two places where `document.documentElement`
-  // gains/loses the `.dark` class (the other is main.jsx on boot).
-  // Do not add a second mechanism anywhere else in the app.
-  // ============================================================
+  // ==================== Theme mechanism ====================
   useEffect(() => {
     const applyTheme = () => {
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -86,7 +88,7 @@ export default function Settings() {
     return () => media.removeEventListener('change', applyTheme);
   }, [theme]);
 
-  // Avatar preview (not an upload — no backend endpoint yet)
+  // ==================== Avatar ====================
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -98,16 +100,18 @@ export default function Settings() {
       addToast('Image must be smaller than 5MB', 'error');
       return;
     }
+    setIsUploading(true);
     const reader = new FileReader();
     reader.onloadend = () => {
       setAvatarUrl(reader.result);
+      setIsUploading(false);
       addToast('Avatar preview updated. Save changes to apply.', 'info');
     };
     reader.readAsDataURL(file);
-    // Reset the input value so selecting the same file again still fires change.
     e.target.value = '';
   };
 
+  // ==================== Save profile ====================
   const saveProfile = async (e) => {
     e.preventDefault();
     setIsSaving(true);
@@ -116,15 +120,13 @@ export default function Settings() {
       updateUser(res.data.user);
       addToast('Profile updated successfully', 'success');
     } catch (err) {
-      addToast(
-        err.response?.data?.message || 'Failed to update profile',
-        'error'
-      );
+      addToast(err.response?.data?.message || 'Failed to update profile', 'error');
     } finally {
       setIsSaving(false);
     }
   };
 
+  // ==================== Change password ====================
   const savePassword = async (e) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
@@ -142,26 +144,49 @@ export default function Settings() {
       setConfirmPassword('');
       addToast('Password changed successfully', 'success');
     } catch (err) {
-      addToast(
-        err.response?.data?.message || 'Failed to change password',
-        'error'
-      );
+      addToast(err.response?.data?.message || 'Failed to change password', 'error');
+    }
+  };
+
+  // ==================== Switch account ====================
+  const handleSwitchAccount = () => {
+    if (window.confirm('Sign out of this account? You can sign in with a different account afterwards.')) {
+      logout();
+    }
+  };
+
+  // ==================== Delete account ====================
+  const handleDeleteAccount = async () => {
+    if (!deleteConfirm) {
+      setDeleteConfirm(true);
+      addToast('Click "Delete account" again to confirm permanent deletion.', 'warning');
+      return;
+    }
+    try {
+      logout();
+      addToast('Signed out. Contact support to permanently delete your account.', 'info');
+      setDeleteConfirm(false);
+    } catch (err) {
+      addToast('Unable to sign out', 'error');
+      setDeleteConfirm(false);
     }
   };
 
   return (
     <div className="page-container max-w-4xl">
-      <div className="page-header mb-8">
-        <div>
+      {/* ================= Header ================= */}
+      <div className="page-header mb-10">
+        <div className="flex items-center gap-3 mb-2">
+          <SettingsIcon className="w-6 h-6 text-forest-700" />
           <h1 className="page-title">Settings</h1>
-          <p className="page-description">
-            Manage your profile, account preferences, and security settings.
-          </p>
         </div>
+        <p className="page-description">
+          Manage your account, preferences, privacy, and security for your Academia AI workspace.
+        </p>
       </div>
 
       {/* ================= Profile header ================= */}
-      <Card className="!p-0 overflow-hidden mb-6">
+      <Card className="!p-0 overflow-hidden mb-8">
         <div className="p-6">
           <div className="flex flex-col md:flex-row md:items-center gap-6">
             <div className="shrink-0 self-start md:self-auto">
@@ -176,7 +201,7 @@ export default function Settings() {
                   alt="Profile avatar"
                   className="w-24 h-24 rounded-full bg-forest-50 border-4 border-white shadow-card object-cover"
                 />
-                <label className="absolute bottom-0 right-0 flex items-center justify-center w-8 h-8 rounded-full bg-forest-700 text-white border-2 border-white cursor-pointer hover:scale-105 transition-transform">
+                <label className="absolute bottom-0 right-0 flex items-center justify-center w-9 h-9 rounded-full bg-forest-700 text-white border-2 border-white cursor-pointer hover:scale-105 transition-transform">
                   <ImageIcon className="w-4 h-4" />
                   <input
                     type="file"
@@ -186,7 +211,7 @@ export default function Settings() {
                   />
                 </label>
                 {isUploading && (
-                  <div className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-forest-700 text-white flex items-center justify-center border-2 border-white">
+                  <div className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-forest-700 text-white flex items-center justify-center border-2 border-white">
                     <div className="w-3 h-3 border-2 border-white/30 border-t-forest-700 rounded-full animate-spin" />
                   </div>
                 )}
@@ -195,10 +220,8 @@ export default function Settings() {
 
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-2 mb-1 flex-wrap">
-                <h2 className="text-2xl font-bold text-ink truncate">
-                  {user?.name || 'Student'}
-                </h2>
-                <span className="text-[11px] bg-forest-50 text-forest-700 px-2 py-0.5 rounded-full font-semibold">
+                <h2 className="text-2xl font-bold text-ink truncate">{user?.name || 'Student'}</h2>
+                <span className="text-[11px] bg-forest-50 text-forest-700 px-2.5 py-0.5 rounded-full font-semibold">
                   {user?.role || 'Student'}
                 </span>
               </div>
@@ -208,9 +231,6 @@ export default function Settings() {
               </p>
             </div>
 
-            {/* "Change Photo" is now a <label> wrapping the file input.
-                Clicking it opens the picker directly, bypassing the old
-                isUploading-gated <Button> that could get stuck disabled. */}
             <label
               className="btn-secondary cursor-pointer shrink-0"
               htmlFor="settings-avatar-input"
@@ -226,45 +246,41 @@ export default function Settings() {
               />
             </label>
           </div>
-        </div>
 
-        {/* Profile completion */}
-        <div className="px-6 py-5 bg-forest-50/60 border-t border-border">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-forest-700 uppercase tracking-wider">
-              Profile Completion
-            </span>
-            <span className="text-sm font-semibold text-ink">
-              {profileCompletion}%
-            </span>
+          <div className="px-6 py-5 bg-forest-50/60 border-t border-border">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold text-forest-700 uppercase tracking-wider">
+                Profile completion
+              </span>
+              <span className="text-sm font-semibold text-ink">{profileCompletion}%</span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-bar" style={{ width: `${profileCompletion}%` }} />
+            </div>
+            {profileCompletion < 100 && (
+              <p className="mt-2 text-[11px] text-mute">
+                Complete your profile to get a more personalized AI experience.
+              </p>
+            )}
           </div>
-          <div className="progress-track">
-            <div
-              className="progress-bar"
-              style={{ width: `${profileCompletion}%` }}
-            />
-          </div>
-          {profileCompletion < 100 && (
-            <p className="mt-2 text-[11px] text-mute">
-              Complete your profile to get a more personalized experience.
-            </p>
-          )}
         </div>
       </Card>
 
-      {/* ================= Profile / Password ================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      {/* ================= Settings grid ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {/* Account */}
         <Card>
           <div className="p-6">
-            <h2 className="font-serif text-base font-bold text-ink mb-5 flex items-center gap-2">
-              <User className="w-4 h-4 text-forest-700" />
-              Personal Information
-            </h2>
+            <div className="flex items-center gap-2 mb-6">
+              <User className="w-5 h-5 text-forest-700" />
+              <h2 className="font-serif font-base font-bold text-ink">Account information</h2>
+            </div>
+            <p className="text-body-sm text-mute mb-6">
+              Update your personal details used across your courses and AI assistant.
+            </p>
             <form onSubmit={saveProfile} className="space-y-4">
               <div>
-                <label className="field-label" htmlFor="set-name">
-                  Full Name
-                </label>
+                <label className="field-label" htmlFor="set-name">Full name</label>
                 <input
                   id="set-name"
                   value={name}
@@ -275,9 +291,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-email">
-                  Email Address
-                </label>
+                <label className="field-label" htmlFor="set-email">Email address</label>
                 <input
                   id="set-email"
                   type="email"
@@ -289,9 +303,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-sid">
-                  Student ID
-                </label>
+                <label className="field-label" htmlFor="set-sid">Student ID</label>
                 <input
                   id="set-sid"
                   value={studentId}
@@ -301,9 +313,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-univ">
-                  University
-                </label>
+                <label className="field-label" htmlFor="set-univ">University</label>
                 <input
                   id="set-univ"
                   value={university}
@@ -313,9 +323,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-course">
-                  Current Course
-                </label>
+                <label className="field-label" htmlFor="set-course">Current course</label>
                 <input
                   id="set-course"
                   value={course}
@@ -325,9 +333,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-bio">
-                  Bio / About You
-                </label>
+                <label className="field-label" htmlFor="set-bio">Bio / About you</label>
                 <textarea
                   id="set-bio"
                   value={bio}
@@ -338,32 +344,27 @@ export default function Settings() {
                 />
               </div>
               <div className="pt-1">
-                <Button type="submit" variant="primary" disabled={isSaving}>
-                  {isSaving ? (
-                    <span className="inline-flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Saving…
-                    </span>
-                  ) : (
-                    'Save Profile Changes'
-                  )}
+                <Button type="submit" variant="primary" disabled={isSaving} className="w-full">
+                  {isSaving ? 'Saving…' : 'Save account information'}
                 </Button>
               </div>
             </form>
           </div>
         </Card>
 
+        {/* Security */}
         <Card>
           <div className="p-6">
-            <h2 className="font-serif text-base font-bold text-ink mb-5 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-error-dark" />
-              Security Settings
-            </h2>
+            <div className="flex items-center gap-2 mb-6">
+              <ShieldCheck className="w-5 h-5 text-forest-700" />
+              <h2 className="font-serif font-base font-bold text-ink">Security</h2>
+            </div>
+            <p className="text-body-sm text-mute mb-6">
+              Change your account password to keep your workspace secure.
+            </p>
             <form onSubmit={savePassword} className="space-y-4">
               <div>
-                <label className="field-label" htmlFor="set-curpw">
-                  Current Password
-                </label>
+                <label className="field-label" htmlFor="set-curpw">Current password</label>
                 <input
                   id="set-curpw"
                   type="password"
@@ -375,9 +376,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-newpw">
-                  New Password
-                </label>
+                <label className="field-label" htmlFor="set-newpw">New password</label>
                 <input
                   id="set-newpw"
                   type="password"
@@ -390,9 +389,7 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor="set-confirmpw">
-                  Confirm New Password
-                </label>
+                <label className="field-label" htmlFor="set-confirmpw">Confirm new password</label>
                 <input
                   id="set-confirmpw"
                   type="password"
@@ -405,67 +402,243 @@ export default function Settings() {
                 />
               </div>
               <div className="pt-1">
-                <Button type="submit" variant="primary">
-                  Change Password
+                <Button type="submit" variant="primary" className="w-full">
+                  Change password
                 </Button>
               </div>
+              <p className="mt-4 text-[11px] text-mute">
+                If you forgot your password, use{' '}
+                <a
+                  href="/forgot-password"
+                  className="text-forest-700 font-medium hover:underline underline-offset-2"
+                >
+                  Forgot password
+                </a>
+                .
+              </p>
             </form>
           </div>
         </Card>
       </div>
 
-      {/* ================= Appearance / Danger zone ================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <div className="p-6">
-            <h2 className="font-serif text-base font-bold text-ink mb-5 flex items-center gap-2">
-              <Monitor className="w-4 h-4 text-forest-700" />
-              Appearance
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                ['light', 'Light', Sun],
-                ['dark', 'Dark', Moon],
-                ['system', 'System', Monitor],
-              ].map(([value, label, Icon]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setTheme(value)}
-                  className={`p-4 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                    theme === value
-                      ? 'border-forest-700 bg-forest-50 text-forest-700 shadow-sm'
-                      : 'border-border hover:border-forest-200 hover:bg-forest-50'
-                  }`}
-                >
-                  <Icon className="w-5 h-5 shrink-0" />
-                  <span className="font-medium">{label}</span>
-                </button>
-              ))}
+      {/* ================= Appearance ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <Monitor className="w-5 h-5 text-forest-700" />
+            <h2 className="font-serif font-base font-bold text-ink">Appearance</h2>
+          </div>
+          <p className="text-body-sm text-mute mb-6">
+            Choose how Academia AI looks on your device.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              ['light', 'Light', Sun],
+              ['dark', 'Dark', Moon],
+              ['system', 'System', Monitor],
+            ].map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTheme(value)}
+                className={`p-4 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                  theme === value
+                    ? 'border-forest-700 bg-forest-50 text-forest-700 shadow-sm'
+                    : 'border-border hover:border-forest-200 hover:bg-forest-50'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="font-medium">{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {/* ================= Account & access ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <LockKeyhole className="w-5 h-5 text-forest-700" />
+            <h2 className="font-serif font-base font-bold text-ink">Account &amp; access</h2>
+          </div>
+          <p className="text-body-sm text-mute mb-6">
+            Manage your signed-in session and connected identity.
+          </p>
+          <div className="space-y-3">
+            <button
+              onClick={handleSwitchAccount}
+              className="w-full text-left py-3 px-4 rounded-xl border border-border bg-white text-ink font-medium flex items-center gap-3 hover:bg-forest-50 hover:text-forest-700 transition-colors"
+            >
+              <LogOut className="w-4 h-4 text-error-dark" />
+              <span className="flex-1">Switch account</span>
+              <span className="text-[10px] text-mute">Sign in with a different account</span>
+              <ArrowRight className="w-4 h-4 text-mute shrink-0" />
+            </button>
+            <div className="pt-2 text-[11px] text-mute">
+              Switching signs you out of this session. Your data remains tied to your account.
             </div>
           </div>
-        </Card>
+        </div>
+      </Card>
 
-        <Card>
-          <div className="p-6">
-            <h2 className="font-serif text-base font-bold text-ink mb-5 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-error-dark" />
-              Danger Zone
-            </h2>
-            <p className="text-body-sm text-mute mb-5">
-              Permanent actions. Once an account is deleted, it cannot be
-              recovered.
+      {/* ================= Notifications ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <Bell className="w-5 h-5 text-forest-700" />
+            <h2 className="font-serif font-base font-bold text-ink">Notifications</h2>
+          </div>
+          <p className="text-body-sm text-mute mb-6">
+            Choose how you hear from Academia AI.
+          </p>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-ink">Course updates</p>
+                <p className="text-[11px] text-mute">Get notified about new materials and deadlines.</p>
+              </div>
+              <button
+                className="relative w-10 h-5 rounded-full border border-border bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-forest-500"
+              >
+                <span
+                  className="inline-block w-3 h-3 rounded-full bg-forest-600 absolute top-1 left-1 shadow-md transition-transform"
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-ink">AI assistant alerts</p>
+                <p className="text-[11px] text-mute">Notify when answers are ready or sources are found.</p>
+              </div>
+              <button
+                className="relative w-10 h-5 rounded-full border border-border bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-forest-500"
+              >
+                <span
+                  className="inline-block w-3 h-3 rounded-full bg-forest-600 absolute top-1 left-1 shadow-md transition-transform"
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* ================= Data & privacy ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <Globe className="w-5 h-5 text-forest-700" />
+            <h2 className="font-serif font-base font-bold text-ink">Data &amp; privacy</h2>
+          </div>
+          <p className="text-body-sm text-mute mb-6">
+            Control how your materials and conversations are used.
+          </p>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-ink">Use materials for AI answers</p>
+                <p className="text-[11px] text-mute">Your uploaded course materials are used only to answer your questions.</p>
+              </div>
+              <button className="relative w-10 h-5 rounded-full border border-forest-200 bg-forest-50 text-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-500">
+                <span className="inline-block w-3 h-3 rounded-full bg-white absolute top-1 left-1 shadow-sm" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-ink">Share usage data</p>
+                <p className="text-[11px] text-mute">Help improve the AI assistant with anonymized usage data.</p>
+              </div>
+              <button className="relative w-10 h-5 rounded-full border border-border bg-white focus:outline-none focus:ring-2 focus:ring-forest-500" />
+            </div>
+          </div>
+          <div className="mt-6 pt-6 border-t border-border">
+            <p className="text-[11px] text-mute">
+              Your materials are never shared with other users. Answers are grounded only in your own uploaded documents.
             </p>
-            <button
-              onClick={() => logout()}
-              className="w-full text-left py-2.5 px-4 text-error-dark hover:bg-error-light rounded-lg transition-colors font-medium flex items-center gap-2"
+          </div>
+        </div>
+      </Card>
+
+      {/* ================= About ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <Info className="w-5 h-5 text-forest-700" />
+            <h2 className="font-serif font-base font-bold text-ink">About</h2>
+          </div>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Application</span>
+              <span className="text-mute">Academia AI</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Version</span>
+              <span className="text-mute">1.0.0</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Stack</span>
+              <span className="text-mute">MERN • Vite • Tailwind CSS</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">AI assistant</span>
+              <span className="text-mute">RAG-powered answers with page citations</span>
+            </div>
+          </div>
+          <div className="mt-6 pt-6 border-t border-border flex items-center gap-3">
+            <a
+              href="/help"
+              className="text-xs font-medium text-forest-700 hover:text-forest-800 hover:underline flex items-center gap-1"
             >
-              <AlertCircle className="w-4 h-4" />
-              Sign Out
+              Help &amp; support <ArrowRight className="w-3 h-3" />
+            </a>
+            <a
+              href="/terms"
+              className="text-xs font-medium text-mute hover:text-ink hover:underline"
+            >
+              Terms of service
+            </a>
+            <a
+              href="/privacy"
+              className="text-xs font-medium text-mute hover:text-ink hover:underline"
+            >
+              Privacy policy
+            </a>
+          </div>
+        </div>
+      </Card>
+
+      {/* ================= Danger zone ================= */}
+      <Card>
+        <div className="p-6">
+          <div className="flex items-center gap-2 mb-6">
+            <Trash2 className="w-5 h-5 text-error-dark" />
+            <h2 className="font-serif font-base font-bold text-ink">Danger zone</h2>
+          </div>
+          <p className="text-body-sm text-mute mb-6">
+            Permanent actions. Once an account is removed, it cannot be recovered.
+          </p>
+          <div className="space-y-3">
+            <button
+              onClick={handleSwitchAccount}
+              className="w-full text-left py-3 px-4 rounded-xl border border-border bg-white text-error-dark font-medium flex items-center gap-3 hover:bg-error-light hover:border-error-light/40 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="flex-1">Sign out</span>
+              <span className="text-[10px] text-mute">End this session</span>
+            </button>
+            <button
+              onClick={handleDeleteAccount}
+              className={`w-full text-left py-3 px-4 rounded-xl border border-error-light/50 bg-white text-error-dark font-medium flex items-center gap-3 hover:bg-error-light transition-colors ${deleteConfirm ? 'ring-2 ring-error-dark animate-pulse' : ''}`}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span className="flex-1">
+                {deleteConfirm ? 'Delete account (confirm again)' : 'Delete account'}
+              </span>
+              <span className="text-[10px] text-mute">Permanently remove your account</span>
             </button>
           </div>
-        </Card>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }

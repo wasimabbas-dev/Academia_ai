@@ -1,7 +1,9 @@
 const { PDFParse } = require('pdf-parse');
 const Course = require('../models/Course');
 const Material = require('../models/Material');
+const MaterialFile = require('../models/MaterialFile');
 const { embedTexts } = require('../services/gemini');
+const mongoose = require('mongoose');
 
 // --- helpers ---
 const CHUNK_SIZE = 1500;     // ~400 tokens for English
@@ -25,7 +27,12 @@ function chunkText(text, size = CHUNK_SIZE, overlap = CHUNK_OVERLAP) {
 exports.uploadMaterial = async (req, res, next) => {
     try {
         if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
-        if (!req.body.course) return res.status(400).json({ message: 'Course ID is required' });
+        if (typeof req.body.course !== 'string' || !mongoose.Types.ObjectId.isValid(req.body.course)) {
+            return res.status(400).json({ message: 'A valid course ID is required' });
+        }
+        if (req.file.buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+            return res.status(415).json({ message: 'This file does not contain a valid PDF header.' });
+        }
 
         const course = await Course.findOne({ _id: req.body.course, user: req.user._id });
         if (!course) return res.status(404).json({ message: 'Course not found' });
@@ -83,11 +90,18 @@ exports.uploadMaterial = async (req, res, next) => {
             user: req.user._id,
             course: course._id,
             fileName: req.file.originalname,
-            extractedText: fullText.slice(0, 5000),
+            extractedText: fullText.slice(0, 50000),
             chunks,
             chunkCount: chunks.length,
             pageCount: numPages,
         });
+
+        try {
+            await MaterialFile.create({ material: material._id, user: req.user._id, data: req.file.buffer });
+        } catch (fileError) {
+            await Material.deleteOne({ _id: material._id, user: req.user._id });
+            throw fileError;
+        }
 
         console.log('💾 MaterialController: Created material', material._id);
         console.log('📋 MaterialController: course._id =', course._id, ', material.course =', material.course);
@@ -97,7 +111,15 @@ exports.uploadMaterial = async (req, res, next) => {
         course.materials.push(material._id);
         course.materialCount = (course.materialCount || 0) + 1;
         course.chunkCount = (course.chunkCount || 0) + chunks.length;
-        await course.save();
+        try {
+            await course.save();
+        } catch (linkError) {
+            await Promise.all([
+                MaterialFile.deleteOne({ material: material._id, user: req.user._id }),
+                Material.deleteOne({ _id: material._id, user: req.user._id }),
+            ]);
+            throw linkError;
+        }
 
         console.log('🔗 MaterialController: Updated course', course._id);
         console.log('📊 MaterialController: course.materials =', course.materials.length, 'materials, materialCount =', course.materialCount, ', chunkCount =', course.chunkCount);
@@ -119,5 +141,30 @@ exports.getMaterials = async (req, res, next) => {
             .select('-chunks -extractedText')
             .populate('course', 'title code');
         res.json(materials);
+    } catch (err) { next(err); }
+};
+
+exports.getMaterialFile = async (req, res, next) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid material ID.' });
+        const material = await Material.findOne({ _id: req.params.id, user: req.user._id }).select('fileName');
+        if (!material) return res.status(404).json({ message: 'Material not found.' });
+        const file = await MaterialFile.findOne({ material: material._id, user: req.user._id }).select('+data');
+        if (!file) return res.status(404).json({ code: 'FILE_NOT_STORED', message: 'The original PDF was not stored for this older upload. Re-upload it to open the PDF.' });
+        const safeName = material.fileName.replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 150) || 'study-material.pdf';
+        res.setHeader('Content-Type', file.contentType || 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.send(file.data);
+    } catch (err) { next(err); }
+};
+
+exports.getMaterialText = async (req, res, next) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Invalid material ID.' });
+        const material = await Material.findOne({ _id: req.params.id, user: req.user._id }).select('fileName extractedText pageCount');
+        if (!material) return res.status(404).json({ message: 'Material not found.' });
+        res.json({ fileName: material.fileName, text: material.extractedText || '', pageCount: material.pageCount || 0 });
     } catch (err) { next(err); }
 };

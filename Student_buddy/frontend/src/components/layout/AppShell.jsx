@@ -9,16 +9,18 @@ export default function AppShell() {
   const [isOpen, setIsOpen] = React.useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-ivory-100">
-      <Sidebar user={user} isOpen={isOpen} setIsOpen={setIsOpen} />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Topbar user={user} onLogout={logout} isOpen={isOpen} setIsOpen={setIsOpen} />
-        <main className="flex-1 overflow-y-auto bg-ivory-100 p-4 sm:p-6 lg:p-8">
-          <div className="animate-fade-in">
-            <Outlet />
-          </div>
-        </main>
+    <>
+      <div className="flex h-dvh min-h-[560px] overflow-hidden bg-slate-50">
+        <Sidebar user={user} isOpen={isOpen} setIsOpen={setIsOpen} />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <Topbar user={user} onLogout={logout} isOpen={isOpen} setIsOpen={setIsOpen} />
+          <main className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
+            <div className="h-full min-h-full animate-fade-in">
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

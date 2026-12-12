@@ -25,33 +25,41 @@ const requireDb = (res) => {
     return true;
 };
 
-exports.register = async (req, res) => {
+exports.register = async (req, res, next) => {
     try {
         if (!requireDb(res)) return;
         const { name, email, password } = req.body;
-        if (!name || !email || !password)
-            return res.status(400).json({ message: 'All fields required' });
+        if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string')
+            return res.status(400).json({ message: 'Enter your name, email, and password.' });
+        const cleanName = name.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+        if (cleanName.length < 2 || cleanName.length > 80) return res.status(400).json({ message: 'Name must be between 2 and 80 characters.' });
+        if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ message: 'Enter a valid email address.' });
+        if (password.length < 8 || password.length > 128) return res.status(400).json({ message: 'Password must be between 8 and 128 characters.' });
 
-        const exists = await User.findOne({ email });
-        if (exists) return res.status(400).json({ message: 'Email already used' });
+        const exists = await User.findOne({ email: normalizedEmail });
+        if (exists) return res.status(409).json({ message: 'Email already used' });
 
         const hashed = await bcrypt.hash(password, 10);
-        const user = await User.create({ name, email, password: hashed });
+        const user = await User.create({ name: cleanName, email: normalizedEmail, password: hashed });
 
         res.status(201).json({
             token: signToken(user._id),
             user: { id: user._id, name: user.name, email: user.email, role: user.role },
         });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };
 
-exports.login = async (req, res) => {
+exports.login = async (req, res, next) => {
     try {
         if (!requireDb(res)) return;
         const { email, password } = req.body;
-        const user = await User.findOne({ email });
+        if (typeof email !== 'string' || typeof password !== 'string' || email.length > 254 || password.length > 128) {
+            return res.status(400).json({ message: 'Enter a valid email and password.' });
+        }
+        const normalizedEmail = email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || password.length < 6) return res.status(400).json({ message: 'Invalid credentials' });
+        const user = await User.findOne({ email: normalizedEmail });
         if (!user) return res.status(400).json({ message: 'Invalid credentials' });
 
         const match = await bcrypt.compare(password, user.password);
@@ -61,12 +69,10 @@ exports.login = async (req, res) => {
             token: signToken(user._id),
             user: { id: user._id, name: user.name, email: user.email, role: user.role },
         });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };
 
-exports.updateProfile = async (req, res) => {
+exports.updateProfile = async (req, res, next) => {
     try {
         const { name, email } = req.body;
         if (!name || !String(name).trim()) return res.status(400).json({ message: 'Name is required' });
@@ -78,12 +84,10 @@ exports.updateProfile = async (req, res) => {
         req.user.email = normalizedEmail;
         await req.user.save();
         res.json({ user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role } });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };
 
-exports.changePassword = async (req, res) => {
+exports.changePassword = async (req, res, next) => {
     try {
         const { currentPassword, newPassword } = req.body;
         if (!currentPassword || !newPassword) {
@@ -100,7 +104,5 @@ exports.changePassword = async (req, res) => {
         user.password = await bcrypt.hash(newPassword, 10);
         await user.save();
         res.json({ message: 'Password changed successfully' });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
+    } catch (err) { next(err); }
 };

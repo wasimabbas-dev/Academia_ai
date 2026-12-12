@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { createQuiz, getQuizzes, submitQuiz, generateQuiz, getQuizResult } = require('../controllers/quizController');
+const { createQuiz, getQuizzes, submitQuiz, generateQuiz, getQuizResult, deleteQuiz } = require('../controllers/quizController');
 const protect = require('../middleware/auth');
 
 router.use(protect); // Sabhi routes protected hain
@@ -17,5 +17,6 @@ router.post('/:id/submit', submitQuiz);
 
 // Get quiz result
 router.get('/:id/result', getQuizResult);
+router.delete('/:id', deleteQuiz);
 
 module.exports = router;
