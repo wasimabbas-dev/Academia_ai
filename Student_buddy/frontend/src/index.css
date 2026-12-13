@@ -308,7 +308,7 @@
   .section-title { @apply font-body text-lg font-semibold text-ink tracking-tight; }
   .section-subtitle { @apply text-body-sm text-mute; }
 
-  .page-container { @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6; }
+  .page-container { @apply w-full px-4 sm:px-5 lg:px-6 2xl:px-8 py-5 lg:py-6; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
   .page-header { @apply mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4; }
   .page-title { @apply font-body text-2xl font-semibold text-ink tracking-tight; }
   .page-description { @apply text-body-sm text-mute mt-1 sm:mt-0; }
@@ -370,6 +370,21 @@
 /* Scrollbar */
 .sidebar-nav-scrollbar-hidden { scrollbar-width: none; -ms-overflow-style: none; }
 .sidebar-nav-scrollbar-hidden::-webkit-scrollbar { display: none; }
+/* Keep native scrolling available while removing visible scrollbar rails. */
+html, body, #root { min-height: 100%; }
+html { scroll-behavior: smooth; scrollbar-width: none; }
+body { scrollbar-width: none; }
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.app-shell { height: 100dvh; }
+.app-main-scroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+@media (max-width: 767px) {
+  .page-container { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+}
+.dark .mobile-bottom-nav .mobile-nav-active {
+  background-color: #1e293b;
+  color: #bfdbfe;
+}
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { @apply bg-ivory-300 rounded-full; }

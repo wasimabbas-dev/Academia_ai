@@ -30,7 +30,7 @@ app.use(cors({ origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
     return callback(new Error('Origin is not allowed by CORS.'));
 }, credentials: false }));
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 app.use('/api', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 300, bucket: 'api' }));
 app.use('/api/auth', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 30, bucket: 'auth' }));

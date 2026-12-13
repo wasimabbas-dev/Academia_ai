@@ -64,10 +64,10 @@ export default function Notifications() {
             : <div className="space-y-2">{visible.map((item) => {
               const config = metadata[item.type] || metadata.system;
               const Icon = config.icon;
-              return <article key={item._id} className={'flex gap-3 rounded-2xl border p-4 sm:items-start ' + (item.readAt ? 'border-border bg-white' : 'border-blue-200 bg-blue-50/50')}>
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-forest-700"><Icon className="h-4 w-4" /></span>
+              return <article key={item._id} className={'relative flex gap-3 rounded-xl border p-4 pr-14 sm:p-5 sm:pr-16 ' + (item.readAt ? 'border-border bg-[var(--surface)]' : 'border-blue-200 bg-blue-50/50')}>
+                <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-forest-700"><Icon className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold text-ink">{item.title}</h2>{!item.readAt && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-800">New</span>}</div><p className="mt-1 text-sm leading-5 text-mute">{item.message}</p><p className="mt-2 flex items-center gap-1.5 text-[11px] text-mute"><Clock3 className="h-3.5 w-3.5" />{new Date(item.dueAt || item.createdAt).toLocaleString()}</p><div className="mt-3 flex flex-wrap gap-2">{item.link && <Link to={item.link} className="text-xs font-medium text-forest-700 hover:underline">Open related page</Link>}{!item.readAt && <button type="button" disabled={actionId === item._id} onClick={() => markRead(item._id)} className="text-xs font-medium text-mute hover:text-ink">Mark read</button>}</div></div>
-                <button type="button" disabled={actionId === item._id} onClick={() => dismiss(item._id)} aria-label={'Dismiss ' + item.title} className="rounded-lg p-2 text-mute hover:bg-white hover:text-ink"><X className="h-4 w-4" /></button>
+                <button type="button" disabled={actionId === item._id} onClick={() => dismiss(item._id)} aria-label={'Dismiss ' + item.title} className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-lg text-mute hover:bg-[var(--background)] hover:text-ink"><X className="h-5 w-5" /></button>
               </article>;
             })}</div>}
     </div>

@@ -83,7 +83,7 @@ exports.generatePlan = async (req, res, next) => {
             }];
         });
 
-        if (!chosen.length && !tasks.length) {
+        if (!chosen.length) {
             return res.status(422).json({ message: 'Add some syllabus topics or upcoming tasks before generating a study plan.' });
         }
         const weekOf = mondayOf(now);

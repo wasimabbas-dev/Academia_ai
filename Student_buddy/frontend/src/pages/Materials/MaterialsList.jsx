@@ -137,28 +137,14 @@ export default function MaterialsList() {
               aria-label="Search materials"
             />
           </div>
-          <select
-            value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
-            className="input-field"
-            aria-label="Filter by course"
-          >
-            <option value="">All courses</option>
-            {courses.map((course) => (
-              <option key={course._id} value={course._id}>
-                {course.title}
-              </option>
-            ))}
-          </select>
-          <select
-            value={sortNewest ? 'newest' : 'oldest'}
-            onChange={(e) => setSortNewest(e.target.value === 'newest')}
-            className="input-field"
-            aria-label="Sort order"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
+          <label className="min-w-0"><span className="sr-only">Filter materials by course</span><select value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)} className="input-field min-h-12 !py-2.5"><option value="">All courses</option>{courses.map((course) => <option key={course._id} value={course._id}>{course.title}{course.code ? ` · ${course.code}` : ''}</option>)}</select></label>
+          <div className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-border bg-white p-1" role="group" aria-label="Sort materials by upload date">
+            <span className="pl-2 text-xs text-mute">Sort</span>
+            <div className="inline-flex rounded-lg bg-slate-50 p-1">
+              <button type="button" aria-pressed={sortNewest} onClick={() => setSortNewest(true)} className={'min-h-9 rounded-md px-3 text-xs font-medium ' + (sortNewest ? 'bg-white text-forest-800 shadow-sm' : 'text-mute')}>Newest</button>
+              <button type="button" aria-pressed={!sortNewest} onClick={() => setSortNewest(false)} className={'min-h-9 rounded-md px-3 text-xs font-medium ' + (!sortNewest ? 'bg-white text-forest-800 shadow-sm' : 'text-mute')}>Oldest</button>
+            </div>
+          </div>
         </div>
       )}
 

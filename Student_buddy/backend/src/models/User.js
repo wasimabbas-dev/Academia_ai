@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
     university: { type: String, trim: true, maxlength: 120, default: '' },
     program: { type: String, trim: true, maxlength: 120, default: '' },
     bio: { type: String, trim: true, maxlength: 500, default: '' },
+    avatar: { type: String, maxlength: 200000, default: '' },
     leaderboardOptIn: { type: Boolean, default: false },
     notificationPreferences: {
         deadlines: { type: Boolean, default: true },

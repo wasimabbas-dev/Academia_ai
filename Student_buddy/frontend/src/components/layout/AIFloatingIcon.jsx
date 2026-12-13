@@ -43,7 +43,7 @@ export default function AIFloatingIcon() {
         onClick={openAskAI}
         aria-label="Open Ask AI"
         title="Open Ask AI"
-        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-gradient-to-br from-blue-700 to-indigo-700 text-white shadow-lg shadow-blue-900/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 sm:bottom-6 sm:right-6"
+        className="fixed bottom-6 right-6 z-30 hidden h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-gradient-to-br from-blue-700 to-indigo-700 text-white shadow-lg shadow-blue-900/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 md:flex"
       >
         <span className="pointer-events-none absolute inset-1 rounded-[0.8rem] border border-white/20" />
         <CuteBot className="relative drop-shadow-sm" size={34} />

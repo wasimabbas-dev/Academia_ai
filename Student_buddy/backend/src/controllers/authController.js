@@ -21,7 +21,7 @@ const signToken = (user) =>
 const publicUser = (user) => ({
     id: user._id, name: user.name, email: user.email, role: user.role,
     studentId: user.studentId || '', university: user.university || '', program: user.program || '',
-    bio: user.bio || '', leaderboardOptIn: Boolean(user.leaderboardOptIn),
+    bio: user.bio || '', avatar: user.avatar || '', leaderboardOptIn: Boolean(user.leaderboardOptIn),
     notificationPreferences: user.notificationPreferences || {},
 });
 
@@ -107,6 +107,12 @@ exports.updateProfile = async (req, res, next) => {
             if (req.body[field] === undefined) continue;
             if (typeof req.body[field] !== 'string' || req.body[field].trim().length > max) return res.status(400).json({ message: `${field} must be text no longer than ${max} characters.` });
             req.user[field] = req.body[field].trim();
+        }
+        if (req.body.avatar !== undefined) {
+            const avatar = req.body.avatar;
+            const validAvatar = typeof avatar === 'string' && avatar.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar);
+            if (avatar !== '' && !validAvatar) return res.status(400).json({ message: 'Profile image must be a small PNG, JPEG, or WebP image.' });
+            req.user.avatar = avatar;
         }
         if (req.body.leaderboardOptIn !== undefined) {
             if (typeof req.body.leaderboardOptIn !== 'boolean') return res.status(400).json({ message: 'Leaderboard consent must be true or false.' });

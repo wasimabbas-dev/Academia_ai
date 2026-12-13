@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { EmptyState, Button, Modal, Spinner } from '../components/ui';
-import { Plus, AlertCircle, CheckCircle2, Clock3, ListTodo } from 'lucide-react';
+import { Plus, AlertCircle, CheckCircle2, Clock3, ListTodo, LayoutGrid, List } from 'lucide-react';
 import { useTasks } from '../hooks/useTasks';
 import { useCourses } from '../hooks/useCourses';
 import TaskForm from '../components/forms/TaskForm';
@@ -12,6 +12,7 @@ export default function Tasks() {
   const { data, loading, error, refetch } = useTasks();
   const { data: courses } = useCourses();
   const [modalOpen, setModalOpen] = useState(false);
+  const [layout, setLayout] = useState('grid');
   const { addToast } = useToast();
 
   const updateTask = async (task, patch) => {
@@ -76,15 +77,15 @@ export default function Tasks() {
             Manage your assignments and deadlines.
           </p>
         </div>
-        <Button variant="primary" onClick={() => setModalOpen(true)}>
+        <div className="flex items-center gap-2"><div className="inline-flex rounded-lg border border-border bg-[var(--surface)] p-0.5" role="group" aria-label="Choose task layout"><button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')} aria-label="Grid view" title="Grid view" className={'flex h-9 w-9 items-center justify-center rounded-md ' + (layout === 'grid' ? 'bg-[var(--background)] text-ink' : 'text-mute')}><LayoutGrid className="h-4 w-4" /></button><button type="button" aria-pressed={layout === 'list'} onClick={() => setLayout('list')} aria-label="Rows view" title="Rows view" className={'flex h-9 w-9 items-center justify-center rounded-md ' + (layout === 'list' ? 'bg-[var(--background)] text-ink' : 'text-mute')}><List className="h-4 w-4" /></button></div><Button variant="primary" onClick={() => setModalOpen(true)} aria-label="Add task">
           <span className="flex items-center gap-2">
             <Plus className="w-4 h-4" />
-            Add Task
+            <span className="hidden sm:inline">Add task</span>
           </span>
-        </Button>
+        </Button></div>
       </div>
 
-      <div className="stats-grid mb-6">
+      <div className={layout === 'grid' ? 'mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3' : 'stats-grid mb-6'}>
         <div className="card p-5 flex items-center justify-between">
           <div>
             <p className="text-[10px] font-semibold text-mute uppercase tracking-wider">
@@ -134,13 +135,14 @@ export default function Tasks() {
           icon={<ListTodo className="w-12 h-12 text-forest-700" />}
         />
       ) : (
-        <div className="space-y-3">
+        <div className={layout === 'grid' ? 'grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-2'}>
           {data.map((task) => (
             <TaskItem
               key={task._id}
               task={task}
               onUpdate={updateTask}
               onDelete={deleteTask}
+              layout={layout}
             />
           ))}
         </div>

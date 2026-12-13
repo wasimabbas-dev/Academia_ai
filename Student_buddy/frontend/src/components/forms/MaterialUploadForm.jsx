@@ -5,12 +5,17 @@ import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
 import { useCourses } from '../../hooks/useCourses';
 import { BookOpen, FileText } from 'lucide-react';
+import { courseAPI } from '../../api/courses';
 
 export default function MaterialUploadForm({ onSuccess }) {
   const { addToast } = useToast();
   const { data: courses, loading: coursesLoading } = useCourses();
   const [submitting, setSubmitting] = useState(false);
   const [file, setFile] = useState(null);
+  const [courseChoice, setCourseChoice] = useState('');
+  const [extraCourses, setExtraCourses] = useState([]);
+  const [newCourse, setNewCourse] = useState({ title: '', code: '', instructor: '' });
+  const [creatingCourse, setCreatingCourse] = useState(false);
 
   if (coursesLoading) {
     return (
@@ -29,7 +34,11 @@ export default function MaterialUploadForm({ onSuccess }) {
     }
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('course', e.target.elements.course.value);
+    if (!courseChoice || courseChoice === '__other__') {
+      addToast('Select an existing course or create the new course first.', 'error');
+      return;
+    }
+    formData.append('course', courseChoice);
 
     setSubmitting(true);
     try {
@@ -41,6 +50,20 @@ export default function MaterialUploadForm({ onSuccess }) {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const createManualCourse = async () => {
+    const title = newCourse.title.trim();
+    if (title.length < 2 || title.length > 120) { addToast('Enter a course name between 2 and 120 characters.', 'error'); return; }
+    setCreatingCourse(true);
+    try {
+      const { data } = await courseAPI.create({ ...newCourse, title });
+      setExtraCourses((items) => [...items, data]);
+      setCourseChoice(data._id);
+      setNewCourse({ title: '', code: '', instructor: '' });
+      addToast('Course created. You can now upload its material.', 'success');
+    } catch (err) { addToast(err.response?.data?.message || 'Could not create this course.', 'error'); }
+    finally { setCreatingCourse(false); }
   };
 
   if (!courses || courses.length === 0) {
@@ -65,17 +88,22 @@ export default function MaterialUploadForm({ onSuccess }) {
         <select
           id="material-course"
           name="course"
+          value={courseChoice}
+          onChange={(event) => setCourseChoice(event.target.value)}
           className="input-field"
           required
         >
           <option value="">Select a course</option>
-          {courses.map((c) => (
+          {[...(courses || []), ...extraCourses].map((c) => (
             <option key={c._id} value={c._id}>
               {c.title || c.code || 'Course'}
             </option>
           ))}
+          <option value="__other__">Other · create a course</option>
         </select>
       </div>
+
+      {courseChoice === '__other__' && <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4"><h3 className="text-sm font-semibold text-ink">Add a course</h3><p className="mt-1 text-xs leading-5 text-mute">The material must belong to a saved course so it appears in your courses and Ask AI.</p><div className="mt-3 grid gap-3 sm:grid-cols-2"><div className="sm:col-span-2"><label className="field-label" htmlFor="material-new-course-title">Course name</label><input id="material-new-course-title" value={newCourse.title} onChange={(event) => setNewCourse((current) => ({ ...current, title: event.target.value }))} maxLength={120} required className="input-field" placeholder="e.g. Computer Architecture" /></div><div><label className="field-label" htmlFor="material-new-course-code">Course code (optional)</label><input id="material-new-course-code" value={newCourse.code} onChange={(event) => setNewCourse((current) => ({ ...current, code: event.target.value }))} maxLength={40} className="input-field" placeholder="e.g. CS-301" /></div><div><label className="field-label" htmlFor="material-new-course-instructor">Instructor (optional)</label><input id="material-new-course-instructor" value={newCourse.instructor} onChange={(event) => setNewCourse((current) => ({ ...current, instructor: event.target.value }))} maxLength={120} className="input-field" placeholder="Instructor name" /></div></div><Button type="button" className="mt-3 w-full sm:w-auto" disabled={creatingCourse || !newCourse.title.trim()} onClick={createManualCourse}>{creatingCourse ? 'Creating course…' : 'Create course'}</Button></div>}
 
       <div>
         <label className="field-label" htmlFor="material-file">
