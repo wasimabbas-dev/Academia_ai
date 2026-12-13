@@ -32,6 +32,10 @@ export default function Sidebar({ isOpen, setIsOpen }) {
       { path: '/notifications', label: 'Notifications', icon: Activity },
       { path: '/leaderboard', label: 'Class leaderboard', icon: Trophy },
     ] },
+    { label: 'Support & preferences', items: [
+      { path: '/settings', label: 'Settings', icon: Settings },
+      { path: '/help', label: 'Help & support', icon: HelpCircle },
+    ] },
     ...(user?.role === 'admin' ? [{ label: 'Administration', items: [{ path: '/admin', label: 'Admin console', icon: Shield }] }] : []),
   ];
   const closeMobile = () => setIsOpen(false);
@@ -44,19 +48,14 @@ export default function Sidebar({ isOpen, setIsOpen }) {
       {isOpen && <button type="button" onClick={closeMobile} className="fixed inset-0 z-40 bg-slate-950/35 backdrop-blur-[2px] md:hidden" aria-label="Close navigation" />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-border bg-white transition-transform duration-200 md:relative md:translate-x-0 ${isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:shadow-none'}`}>
         <div className="flex items-center justify-between px-5 py-5">
-          <Link to="/" onClick={closeMobile} className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-semibold text-white shadow-sm">A</span>
+          <Link to="/" onClick={closeMobile} className="group flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-700 to-indigo-700 text-lg font-semibold text-white shadow-sm transition-shadow group-hover:shadow-[0_0_18px_rgba(37,99,235,0.35)]">A</span>
             <span className="leading-tight"><span className="block text-[15px] font-semibold tracking-tight text-ink">Academia AI</span><span className="mt-1 block text-[10px] text-mute">Your study workspace</span></span>
           </Link>
           <button type="button" onClick={closeMobile} aria-label="Close navigation" className="rounded-lg p-2 text-mute hover:bg-forest-50 md:hidden"><ChevronLeft className="w-5 h-5" /></button>
         </div>
 
-        <div className="mx-4 mb-3 rounded-xl border border-forest-100 bg-forest-50/70 px-3 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-forest-700">Academic workspace</p>
-          <p className="text-xs text-mute mt-1">Courses, materials and study tasks in one place.</p>
-        </div>
-
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+        <nav className="sidebar-nav-scrollbar-hidden flex-1 space-y-6 overflow-y-auto px-3 pb-0 pt-3" aria-label="Main navigation">
           {groups.map((group) => (
             <section key={group.label}>
               <h2 className="px-3 mb-2 text-[11px] font-medium text-mute">{group.label}</h2>
@@ -78,10 +77,8 @@ export default function Sidebar({ isOpen, setIsOpen }) {
           ))}
         </nav>
 
-        <div className="border-t border-border p-3">
-          <Link to="/settings" onClick={closeMobile} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] ${location.pathname === '/settings' ? 'bg-forest-50 text-forest-700' : 'text-slate-600 hover:bg-slate-50'}`}><Settings className="w-[18px] h-[18px] text-slate-400" />Settings</Link>
-          <Link to="/help" onClick={closeMobile} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-slate-600 hover:bg-slate-50"><HelpCircle className="w-[18px] h-[18px] text-slate-400" />Help & support</Link>
-          <div className="mt-3 flex items-center gap-3 border-t border-border px-2 pt-4">
+        <div className="px-3 pb-3 pt-1">
+          <div className="flex items-center gap-3 px-2 py-1.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{user?.name?.charAt(0)?.toUpperCase() || 'S'}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{user?.name || 'Student'}</p><p className="truncate text-[11px] text-mute">{user?.email || 'Account'}</p></div>
             <button type="button" onClick={logout} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-mute hover:bg-error-light hover:text-error-dark"><LogOut className="w-4 h-4" /></button>

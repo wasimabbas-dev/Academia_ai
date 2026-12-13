@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Modal, useToast } from '../components/ui';
 import { authAPI } from '../api/auth';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../context/ThemeContext';
 
 const sections = [
   { id: 'profile', label: 'Profile', icon: UserRound },
@@ -26,7 +27,7 @@ export default function Settings() {
   const [bio, setBio] = useState(user?.bio || '');
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(Boolean(user?.leaderboardOptIn));
   const [preferences, setPreferences] = useState(user?.notificationPreferences || { deadlines: true, studySessions: true, revisions: true });
-  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'system');
+  const { theme, setTheme } = useTheme();
   const [saving, setSaving] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -41,17 +42,6 @@ export default function Settings() {
     setLeaderboardOptIn(Boolean(user?.leaderboardOptIn));
     setPreferences(user?.notificationPreferences || { deadlines: true, studySessions: true, revisions: true });
   }, [user]);
-  useEffect(() => {
-    const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.classList.toggle('dark', dark);
-    };
-    apply(); localStorage.setItem('theme', theme);
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [theme]);
-
   const saveProfile = async (event) => {
     event.preventDefault(); setSaving(true);
     try {

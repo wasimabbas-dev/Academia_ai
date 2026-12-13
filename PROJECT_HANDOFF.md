@@ -23,8 +23,9 @@ The user’s latest instruction requests completion of the project based on this
 ### Frontend
 
 - `Student_buddy/frontend/src/App.jsx`: protected routes for workspace pages, quizzes, administration and support.
-- `src/components/layout/`: responsive sidebar, topbar, shared app shell and footer.
-- `src/pages/Dashboard.jsx`: live account counts, upcoming tasks, today’s classes, courses and Ask AI entry points.
+- `src/components/layout/`: responsive sidebar, topbar, shared app shell and footer. `AIFloatingIcon.jsx` is the shared robot/sparkle shortcut to Ask AI, positioned above mobile bottom controls and keyboard accessible. The app shell uses a viewport-height frame; Syllabus uses the main pane as its content scroll area and omits the generic footer to prevent nested/window scrolling artifacts.
+- `src/context/ThemeContext.jsx`: shared persisted light/dark/system theme. The topbar toggle and Settings appearance controls use the same provider.
+- `src/pages/Dashboard.jsx`: live account counts, upcoming tasks, today’s classes, courses, Ask AI entry points, and three profile-style top class leader cards sourced from the opt-in database leaderboard. Mobile summary stats use a compact two-column grid.
 - `src/pages/AskAI.jsx`: General AI or course-material mode; optional material selection; source citations with PDF filename/page; conversation history; contained chat scrolling. Chat scrolling must stay inside the message viewport—avoid `scrollIntoView` on document-level markers.
 - `src/pages/Quizzes/`: generate, confirm before starting, retake, score and delete quizzes.
 - `src/pages/StudyPlanner.jsx`: persisted study plan generation, task/syllabus-driven sessions, complete/reschedule/delete actions.
@@ -32,8 +33,8 @@ The user’s latest instruction requests completion of the project based on this
 - `src/pages/Notifications.jsx`, `Progress.jsx`, `Leaderboard.jsx`: persisted reminders, period-filtered reports, opt-in cohort results.
 - `src/pages/Settings.jsx`: editable profile/preferences, light/dark/system theme, privacy consent, password change, password-confirmed account deletion.
 - `src/pages/Help.jsx`, `Admin.jsx`: support issue submission/history and role-protected user/issue management.
-- `src/pages/Courses/`, `src/pages/Materials/`, `Tasks.jsx`, `Timetable.jsx`, `Syllabus.jsx`: course CRUD, owned course detail, PDF management/preview, tasks, schedule, syllabus.
-- Theme and shared UI primitives: `src/index.css`, `src/components/ui/`.
+- `src/pages/Courses/`, `src/pages/Materials/`, `Tasks.jsx`, `Timetable.jsx`, `Syllabus.jsx`: course CRUD, owned course detail, PDF management/preview, tasks, schedule, syllabus. Timetable lists every saved course, marks which are unscheduled, supports adding another session to a course, and allows an extra course to be created and scheduled from the entry form. Syllabus uses a course navigation/progress rail, progress overview, searchable topic list and unsaved-change confirmation.
+- Theme and shared UI primitives: `src/index.css`, `src/components/ui/`. Primary blues now use deeper contrast, with restrained hover/focus glow on blue actions and icons; dark mode uses brighter accents against dark surfaces.
 
 ### Backend
 

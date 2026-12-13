@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Sparkles } from 'lucide-react';
-import AIFloatingChat from './AIFloatingChat';
+import { Sparkles } from 'lucide-react';
 
 const CuteBot = ({ className = '', size = 22 }) => (
   <svg
@@ -35,149 +34,24 @@ export default function AIFloatingIcon() {
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
 
-  const [position, setPosition] = useState(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [hovered, setHovered] = useState(false);
-
-  const iconElRef = useRef(null);
-  const dragRef = useRef({ x: 0, y: 0 });
-  const offset = useRef({ x: 0, y: 0 });
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('ai-floating-icon-position');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          setPosition(parsed);
-        }
-      }
-    } catch (e) {}
-  }, []);
-
-  const persistPosition = useCallback((pos) => {
-    try { localStorage.setItem('ai-floating-icon-position', JSON.stringify(pos)); } catch (e) {}
-  }, []);
-
-  const startDrag = useCallback((e) => {
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const cur = position || { x: window.innerWidth - 72, y: window.innerHeight - 72 };
-    offset.current = { x: clientX - cur.x, y: clientY - cur.y };
-    dragRef.current = { x: cur.x, y: cur.y };
-    setIsDragging(true);
-    if (iconElRef.current) iconElRef.current.style.transform = 'none';
-  }, [position]);
-
-  const onMove = useCallback((e) => {
-    if (!isDragging || !iconElRef.current) return;
-    e.preventDefault();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    let x = clientX - offset.current.x;
-    let y = clientY - offset.current.y;
-    const iconSize = 56;
-    x = Math.max(8, Math.min(window.innerWidth - iconSize - 8, x));
-    y = Math.max(8, Math.min(window.innerHeight - iconSize - 8, y));
-    dragRef.current = { x, y };
-    iconElRef.current.style.transform = `translate(${x - (position?.x ?? 0)}px, ${y - (position?.y ?? 0)}px)`;
-  }, [isDragging, position]);
-
-  const endDrag = useCallback(() => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    if (iconElRef.current) iconElRef.current.style.transform = '';
-    setPosition(dragRef.current);
-    persistPosition(dragRef.current);
-  }, [isDragging, persistPosition]);
-
-  useEffect(() => {
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', endDrag);
-    window.addEventListener('touchmove', onMove, { passive: false });
-    window.addEventListener('touchend', endDrag);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', endDrag);
-      window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', endDrag);
-    };
-  }, [onMove, endDrag]);
-
-  const resetPosition = () => {
-    setPosition(null);
-    if (iconElRef.current) iconElRef.current.style.transform = '';
-    try { localStorage.removeItem('ai-floating-icon-position'); } catch (e) {}
-  };
-
-  const openAskAI = () => {
-    setIsOpen(false);
-    navigateRef.current('/ask');
-  };
-
-  const toggleChat = () => setIsOpen((prev) => !prev);
-
-  const defaultStyle = { bottom: '1.25rem', right: '1.25rem' };
-  const style = position
-    ? { top: position.y, left: position.x, bottom: 'auto', right: 'auto' }
-    : defaultStyle;
+  const openAskAI = useCallback(() => navigateRef.current('/ask'), []);
 
   return (
     <>
-      <div
-        ref={iconElRef}
-        onMouseDown={(e) => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          startDrag(e);
-        }}
-        onTouchStart={(e) => {
-          e.preventDefault();
-          startDrag(e);
-        }}
-        onClick={(e) => {
-          if (isDragging) return;
-          toggleChat();
-        }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggleChat();
-          }
-        }}
-        aria-label="Open AI Assistant"
-        title={isOpen ? 'Close AI Assistant' : 'Ask AI Assistant'}
-        className={`fixed z-[100] rounded-2xl p-1 shadow-xl transition-all duration-200 border border-border will-change-transform ${
-          hovered
-            ? 'ring-2 ring-terra-400 scale-105 bg-white'
-            : 'bg-gradient-to-br from-[#2563EB] to-[#6366F1] shadow-[#2563EB]/30'
-        } ${isDragging ? 'cursor-grabbing' : 'cursor-pointer'}`}
-        style={style}
+      <button
+        type="button"
+        onClick={openAskAI}
+        aria-label="Open Ask AI"
+        title="Open Ask AI"
+        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-gradient-to-br from-blue-700 to-indigo-700 text-white shadow-lg shadow-blue-900/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 sm:bottom-6 sm:right-6"
       >
-        <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-white/10 backdrop-blur-sm overflow-hidden relative">
-          <CuteBot className="text-[#2563EB] drop-shadow" size={20} />
-          {!hovered && (
-            <div className="absolute -right-1 -top-1 w-2.5 h-2.5 rounded-full bg-terra-500 ring-2 ring-white animate-pulse" />
-          )}
-          {hovered && (
-            <div className="absolute inset-0 flex items-center justify-center animate-pulse">
-              <Sparkles className="w-4 h-4 text-[#2563EB]" />
-            </div>
-          )}
-        </div>
-        <span
-          className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded text-[10px] font-semibold text-ink bg-white border border-border shadow-card whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"
-        >
-          {isOpen ? 'Close Assistant' : 'Ask AI'}
+        <span className="pointer-events-none absolute inset-1 rounded-[0.8rem] border border-white/20" />
+        <CuteBot className="relative drop-shadow-sm" size={34} />
+        <Sparkles aria-hidden="true" className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-white p-0.5 text-indigo-600 shadow-sm" />
+        <span className="pointer-events-none absolute bottom-[calc(100%+0.55rem)] right-0 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100">
+          Ask AI
         </span>
-      </div>
-
-      {isOpen && <AIFloatingChat onClose={toggleChat} iconPosition={position || null} onOpenAskAI={openAskAI} />}
+      </button>
     </>
   );
 }

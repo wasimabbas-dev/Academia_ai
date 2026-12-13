@@ -7,7 +7,7 @@ exports.getLeaderboard = async (req, res, next) => {
             return res.json({ available: false, message: 'Opt in and add your university and program to view your private cohort leaderboard.' });
         }
         const cohortFilter = { leaderboardOptIn: true, university: req.user.university, program: req.user.program, status: { $ne: 'suspended' } };
-        const peers = await User.find(cohortFilter).select('_id name').limit(51).lean();
+        const peers = await User.find(cohortFilter).select('_id name').lean();
         if (peers.length < 3) return res.json({ available: false, message: 'The cohort leaderboard appears after at least three students opt in.' });
         const scores = await Quiz.aggregate([
             { $match: { user: { $in: peers.map((peer) => peer._id) }, status: 'completed', score: { $type: 'number' } } },

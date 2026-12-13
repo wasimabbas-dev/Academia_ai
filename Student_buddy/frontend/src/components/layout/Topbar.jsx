@@ -1,31 +1,26 @@
-import { Menu, Search, User, X, ChevronDown, Bell, CheckCheck } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Menu, Search, User, X, Bell, CheckCheck, Settings, Moon, Sun } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { courseAPI } from '../../api/courses';
 import { taskAPI } from '../../api/tasks';
 import { materialAPI } from '../../api/materials';
 import { quizAPI } from '../../api/quizzes';
 import { notificationAPI } from '../../api/notifications';
-
-const pageTitles = {
-  '/': 'Dashboard', '/courses': 'Courses', '/tasks': 'Assignments & exams', '/assignments': 'Assignments & exams',
-  '/timetable': 'Timetable', '/syllabus': 'Syllabus', '/materials': 'Study materials', '/materials/upload': 'Upload material',
-  '/ask': 'Ask AI', '/quizzes': 'Practice quizzes', '/settings': 'Settings', '/help': 'Help & support',
-  '/study-planner': 'Study planner', '/revision': 'Revision center', '/progress': 'Progress', '/notifications': 'Notifications',
-  '/leaderboard': 'Class leaderboard', '/admin': 'Administration',
-};
+import { useTheme } from '../../context/ThemeContext';
 
 export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState('');
   const [records, setRecords] = useState([]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const title = pageTitles[location.pathname]
-    || (location.pathname.startsWith('/courses/') ? 'Course details' : location.pathname.startsWith('/quizzes/') ? 'Quiz' : 'Academia AI');
+  const notificationMenuRef = useRef(null);
+  const profileMenuRef = useRef(null);
+  const isDark = theme === 'dark' || (theme === 'system' && document.documentElement.classList.contains('dark'));
 
   useEffect(() => {
     let active = true;
@@ -59,6 +54,38 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!notificationOpen) return undefined;
+    const closeOnOutsidePointer = (event) => {
+      if (!notificationMenuRef.current?.contains(event.target)) setNotificationOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setNotificationOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [notificationOpen]);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const closeOnOutsidePointer = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) setProfileOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setProfileOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [profileOpen]);
+
   const markAllNotificationsRead = async () => {
     try {
       await notificationAPI.markAllRead();
@@ -86,11 +113,6 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
   return (
     <header className="relative z-30 flex min-h-[64px] items-center gap-3 border-b border-border bg-white px-3 sm:px-5 lg:px-7">
       <button type="button" onClick={() => setIsOpen(!isOpen)} aria-label="Toggle navigation" className="rounded-lg p-2 text-slate-500 hover:bg-slate-50 md:hidden"><Menu className="w-5 h-5" /></button>
-      <div className="min-w-[140px] flex-1 sm:flex-none">
-        <h1 className="text-sm font-semibold text-ink sm:text-base">{title}</h1>
-        <p className="hidden text-[11px] text-mute sm:block">Academia AI workspace</p>
-      </div>
-
       <div className="relative ml-auto w-full max-w-md sm:mx-auto sm:flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} placeholder="Search your workspace" aria-label="Search your workspace" className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-9 text-sm text-ink outline-none transition focus:border-forest-300 focus:bg-white focus:ring-2 focus:ring-forest-100" />
@@ -100,27 +122,31 @@ export default function Topbar({ user, onLogout, isOpen, setIsOpen }) {
         </div>}
       </div>
 
-      <div className="relative">
+      <div className="relative" ref={notificationMenuRef}>
         <button type="button" onClick={() => setNotificationOpen((value) => !value)} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={notificationOpen} className="relative rounded-xl p-2.5 text-slate-500 hover:bg-slate-50 hover:text-ink">
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[9px] font-semibold text-white">{unreadCount > 9 ? '9+' : unreadCount}</span>}
         </button>
         {notificationOpen && <div className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3"><div><p className="text-sm font-semibold text-ink">Notifications</p><p className="text-[11px] text-mute">{unreadCount ? `${unreadCount} unread` : 'You’re all caught up'}</p></div>{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-forest-700 hover:bg-forest-50"><CheckCheck className="h-3.5 w-3.5" />Mark all read</button>}</div>
+          <div className="flex items-center justify-between border-b border-border px-4 py-3"><div><p className="text-sm font-semibold text-ink">Notifications</p><p className="text-[11px] text-mute">{unreadCount ? `${unreadCount} unread` : 'You’re all caught up'}</p></div><div className="flex items-center gap-1">{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-forest-700 hover:bg-forest-50"><CheckCheck className="h-3.5 w-3.5" />Mark all read</button>}<button type="button" onClick={() => setNotificationOpen(false)} aria-label="Close notifications" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-ink"><X className="h-4 w-4" /></button></div></div>
           <div className="max-h-80 overflow-y-auto p-1.5">{notifications.slice(0, 7).length ? notifications.slice(0, 7).map((item) => <button key={item._id} type="button" onClick={() => openNotification(item)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-slate-300' : 'bg-blue-600'}`} /><span className="min-w-0"><span className="block truncate text-xs font-medium text-ink">{item.title}</span><span className="mt-0.5 line-clamp-2 block text-[11px] leading-4 text-mute">{item.message}</span></span></button>) : <p className="px-4 py-8 text-center text-xs text-mute">No reminders yet. Add a deadline or study plan to see them here.</p>}</div>
           <button type="button" onClick={() => { setNotificationOpen(false); navigate('/notifications'); }} className="w-full border-t border-border px-4 py-3 text-center text-xs font-medium text-forest-700 hover:bg-slate-50">View all notifications</button>
         </div>}
       </div>
-      <div className="relative hidden sm:block">
-        <button type="button" onClick={() => setProfileOpen((value) => !value)} aria-label="Open account menu" className="flex items-center gap-2 rounded-xl p-1.5 hover:bg-slate-50">
+      <button type="button" onClick={() => navigate('/settings')} aria-label="Open settings" title="Settings" className={`rounded-xl p-2.5 transition-colors ${location.pathname === '/settings' ? 'bg-forest-50 text-forest-700' : 'text-slate-500 hover:bg-slate-50 hover:text-ink'}`}>
+        <Settings className="h-5 w-5" />
+      </button>
+      <button type="button" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`} title={`Switch to ${isDark ? 'light' : 'dark'} mode`} className="rounded-xl p-2.5 text-slate-500 transition-colors hover:bg-slate-50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-500">
+        {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+      </button>
+      <div className="relative hidden sm:block" ref={profileMenuRef}>
+        <button type="button" onClick={() => setProfileOpen((value) => !value)} aria-label="Open account menu" title="Account menu" aria-expanded={profileOpen} className="flex items-center justify-center rounded-xl p-1.5 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-500">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">{user?.name?.charAt(0)?.toUpperCase() || <User className="w-4 h-4" />}</span>
-          <span className="hidden max-w-28 truncate text-xs font-medium text-slate-700 lg:block">{user?.name?.split(' ')[0] || 'Account'}</span>
-          <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 lg:block" />
         </button>
-        {profileOpen && <div className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-border bg-white p-1.5 shadow-lg">
-          <div className="border-b border-border px-3 py-2.5"><p className="truncate text-sm font-medium text-ink">{user?.name}</p><p className="truncate text-xs text-mute">{user?.email}</p></div>
-          <button type="button" onClick={() => { navigate('/settings'); setProfileOpen(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-slate-50">Account settings</button>
-          <button type="button" onClick={onLogout} className="w-full rounded-lg px-3 py-2 text-left text-sm text-error-dark hover:bg-error-light">Sign out</button>
+        {profileOpen && <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl">
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--border-color)] px-3 py-2.5"><div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{user?.name}</p><p className="truncate text-xs text-mute">{user?.email}</p></div><button type="button" onClick={() => setProfileOpen(false)} aria-label="Close account menu" className="-mr-1 -mt-1 shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-ink"><X className="h-4 w-4" /></button></div>
+          <button type="button" onClick={() => { navigate('/settings'); setProfileOpen(false); }} className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-ink hover:bg-slate-100">Account settings</button>
+          <button type="button" onClick={onLogout} className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-error-dark hover:bg-error-light">Sign out</button>
         </div>}
       </div>
     </header>

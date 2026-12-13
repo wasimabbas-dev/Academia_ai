@@ -1,15 +1,17 @@
 import { useTimetable } from '../hooks/useTimetable';
-import { EmptyState, Button, Modal, Spinner, useToast } from '../components/ui';
-import { Plus, AlertCircle, Calendar, Trash2, MapPin } from 'lucide-react';
+import { Button, Modal, Spinner, useToast } from '../components/ui';
+import { Plus, AlertCircle, Calendar, Trash2, MapPin, BookOpen, CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useCourses } from '../hooks/useCourses';
 import TimetableForm from '../components/forms/TimetableForm';
 import { timetableAPI } from '../api/timetable';
+import { Link } from 'react-router-dom';
 
 export default function Timetable() {
   const { data, loading, error, refetch } = useTimetable();
-  const { data: courses } = useCourses();
+  const { data: courses = [], refetch: refetchCourses } = useCourses();
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
   const { addToast } = useToast();
   const days = [
     'Monday',
@@ -33,6 +35,11 @@ export default function Timetable() {
         'error'
       );
     }
+  };
+
+  const scheduleCourse = (courseId = '') => {
+    setSelectedCourseId(courseId);
+    setModalOpen(true);
   };
 
   if (loading) {
@@ -72,7 +79,7 @@ export default function Timetable() {
           <h1 className="page-title">Timetable</h1>
           <p className="page-description">Your weekly class schedule.</p>
         </div>
-        <Button variant="primary" onClick={() => setModalOpen(true)}>
+        <Button variant="primary" onClick={() => scheduleCourse()}>
           <span className="flex items-center gap-2">
             <Plus className="w-4 h-4" />
             Add Entry
@@ -80,14 +87,22 @@ export default function Timetable() {
         </Button>
       </div>
 
-      {data.length === 0 ? (
-        <EmptyState
-          title="No timetable entries"
-          subtitle="Add your classes to stay organized."
-          action={{ label: 'Add Entry', onClick: () => setModalOpen(true) }}
-          icon={<Calendar className="w-12 h-12 text-forest-700" />}
-        />
-      ) : (
+      <section className="mb-6 rounded-2xl border border-border bg-white p-4 shadow-card sm:p-5" aria-labelledby="my-timetable-courses">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div><h2 id="my-timetable-courses" className="text-base font-semibold text-ink">My courses</h2><p className="mt-1 text-xs text-mute">Every course in your Courses list appears here. Set class days and times for the ones that are not scheduled yet.</p></div>
+          <span className="w-fit rounded-full bg-forest-50 px-3 py-1 text-xs font-medium text-forest-800">{data.length ? `${courses.filter((course) => data.some((entry) => String(entry.course?._id || entry.course) === String(course._id))).length} of ${courses.length} scheduled` : `0 of ${courses.length} scheduled`}</span>
+        </div>
+        {courses.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{courses.map((course) => {
+          const sessions = data.filter((entry) => String(entry.course?._id || entry.course) === String(course._id));
+          const daysForCourse = [...new Set(sessions.map((entry) => entry.day))];
+          return <article key={course._id} className="min-w-0 rounded-xl border border-border bg-slate-50/70 p-3.5 sm:p-4">
+            <div className="flex items-start gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-800"><BookOpen className="h-4 w-4" /></span><div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-ink">{course.title}</h3><p className="mt-0.5 truncate text-xs text-mute">{course.code || course.instructor || 'Course'}</p></div><span className={'shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ' + (sessions.length ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')}>{sessions.length ? `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}` : 'Not scheduled'}</span></div>
+            {sessions.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{daysForCourse.map((day) => <span key={day} className="rounded-md border border-border bg-white px-2 py-1 text-[10px] text-mute">{day.slice(0, 3)}</span>)}</div>}
+            <button type="button" onClick={() => scheduleCourse(course._id)} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-forest-800 hover:text-forest-900"><CalendarPlus className="h-3.5 w-3.5" />{sessions.length ? 'Add another class time' : 'Schedule this course'}</button>
+          </article>;
+        })}</div> : <div className="rounded-xl border border-dashed border-border p-5 text-center"><p className="text-sm font-medium text-ink">No courses added yet</p><p className="mt-1 text-xs text-mute">Add your regular courses first, or create an extra course while adding a timetable entry.</p><Link to="/courses" className="mt-3 inline-block text-xs font-medium text-forest-800 hover:underline">Open Courses</Link></div>}
+      </section>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {days.map((day) => {
             const entries = data.filter((entry) => entry.day === day);
@@ -149,16 +164,19 @@ export default function Timetable() {
             );
           })}
         </div>
-      )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)}>
         <div className="modal-body">
-          <h2 className="modal-title mb-4">Add timetable entry</h2>
+          <h2 className="modal-title mb-1">Add class time</h2>
+          <p className="mb-4 text-xs leading-5 text-mute">Choose one of your existing courses or create an extra course to add to your schedule.</p>
           <TimetableForm
+            key={selectedCourseId || 'new-entry'}
             courses={courses}
-            onSuccess={async () => {
+            initialCourseId={selectedCourseId}
+            onSuccess={async (result) => {
               setModalOpen(false);
               await refetch();
+              if (result?.refreshCourses) await refetchCourses();
             }}
           />
         </div>

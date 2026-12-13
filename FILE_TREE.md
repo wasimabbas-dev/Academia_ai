@@ -131,7 +131,8 @@ Full project FYP/
 │   │   │   │       ├── Spinner.jsx
 │   │   │   │       └── Toast.jsx
 │   │   │   ├── context/
-│   │   │   │   └── AuthContext.jsx
+│   │   │   │   ├── AuthContext.jsx
+│   │   │   │   └── ThemeContext.jsx
 │   │   │   ├── hooks/
 │   │   │   │   ├── useAuth.js
 │   │   │   │   ├── useChatHistory.js

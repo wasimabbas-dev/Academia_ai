@@ -15,10 +15,10 @@
   --forest-200: #BFDBFE;
   --forest-300: #93C5FD;
   --forest-400: #60A5FA;
-  --forest-500: #3B82F6;
-  --forest-600: #2563EB;
-  --forest-700: #2563EB;
-  --forest-800: #1D4ED8;
+  --forest-500: #2563EB;
+  --forest-600: #1D4ED8;
+  --forest-700: #1D4ED8;
+  --forest-800: #1E40AF;
   --forest-900: #1E3A8A;
 
   /* ---- Secondary (indigo) scale — maps to legacy "terra" ---- */
@@ -55,8 +55,8 @@
   --text:         #0F172A;
   --muted:        #64748B;
   --border-color: #E2E8F0;
-  --primary:      #2563EB;
-  --primary-hover:#1D4ED8;
+  --primary:      #1D4ED8;
+  --primary-hover:#1E40AF;
   --secondary:    #6366F1;
   --accent:       #38BDF8;
 
@@ -80,7 +80,7 @@
   --forest-300: #64748B;
   --forest-400: #94A3B8;
   --forest-500: #60A5FA;
-  --forest-600: #60A5FA;
+  --forest-600: #3B82F6;
   --forest-700: #60A5FA;
   --forest-800: #93C5FD;
   --forest-900: #BFDBFE;
@@ -115,8 +115,8 @@
   --text:         #F8FAFC;
   --muted:        #94A3B8;
   --border-color: #334155;
-  --primary:      #60A5FA;
-  --primary-hover:#3B82F6;
+  --primary:      #3B82F6;
+  --primary-hover:#2563EB;
   --secondary:    #818CF8;
   --accent:       #38BDF8;
 
@@ -154,10 +154,10 @@
 /* Primary / secondary buttons need a stronger blue than the
    "link-blue" --forest-700 in dark mode for readable contrast. */
 .dark .btn-primary {
-  background-color: #3B82F6;
+  background-color: #2563EB;
 }
 .dark .btn-primary:hover {
-  background-color: #2563EB;
+  background-color: #1D4ED8;
 }
 .dark .btn-terra {
   background-color: #6366F1;
@@ -190,6 +190,7 @@
 .dark .bg-indigo-50 { background-color: #172554; }
 .dark .text-blue-700,
 .dark .text-indigo-700 { color: #bfdbfe; }
+.text-blue-700 { color: #1E40AF; }
 .dark .bg-success-light { background-color: #052e16; }
 .dark .text-success-text { color: #86efac; }
 .dark .bg-warning-light { background-color: #422006; }
@@ -367,6 +368,8 @@
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* Scrollbar */
+.sidebar-nav-scrollbar-hidden { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar-nav-scrollbar-hidden::-webkit-scrollbar { display: none; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { @apply bg-ivory-300 rounded-full; }
@@ -381,5 +384,32 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Higher-contrast blue actions with a restrained hover/focus glow. */
+.btn-primary:hover:not(:disabled),
+.btn-primary:focus-visible,
+.btn-terra:hover:not(:disabled),
+.btn-terra:focus-visible,
+button[class~="bg-blue-600"]:hover:not(:disabled),
+button[class~="bg-blue-600"]:focus-visible,
+a[class~="bg-blue-600"]:hover,
+a[class~="bg-blue-600"]:focus-visible,
+button[class~="bg-blue-700"]:hover:not(:disabled),
+button[class~="bg-blue-700"]:focus-visible,
+a[class~="bg-blue-700"]:hover,
+a[class~="bg-blue-700"]:focus-visible,
+button[class~="from-blue-700"]:hover:not(:disabled),
+a[class~="from-blue-700"]:hover {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14), 0 8px 20px rgba(30, 64, 175, 0.24);
+}
+
+@media (hover: hover) {
+  a:hover svg.text-blue-700,
+  button:hover svg.text-blue-700,
+  a:hover svg.text-forest-700,
+  button:hover svg.text-forest-700 {
+    filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.45));
   }
 }

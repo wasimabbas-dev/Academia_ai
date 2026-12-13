@@ -185,7 +185,7 @@ export default function AskAI() {
               <textarea ref={textareaRef} id="ask-question" value={question} onChange={(event) => setQuestion(event.target.value.slice(0, 2000))} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendQuestion(event); } }} rows={2} maxLength={2000} placeholder={mode === 'general' ? 'Ask a study question…' : 'Ask something from your course materials…'} className="max-h-40 min-h-[54px] w-full resize-y border-0 bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-slate-400 focus:ring-0" />
               <div className="flex items-center justify-between gap-2 px-1 pb-1">
                 <span className="text-[11px] text-mute">Enter to send · Shift+Enter for a new line · {question.length}/2000</span>
-                <button type="submit" disabled={isAsking || !question.trim()} aria-label="Send question" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="w-4 h-4" /></button>
+                <button type="submit" disabled={isAsking || !question.trim()} aria-label="Send question" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="w-4 h-4" /></button>
               </div>
             </div>
           </form>
