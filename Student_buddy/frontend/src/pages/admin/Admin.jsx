@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Search, ShieldCheck, Users, FileText } from 'lucide-react';
-import { Button, Spinner, useToast } from '../components/ui';
-import { useAuth } from '../hooks/useAuth';
-import { adminAPI } from '../api/admin';
+import { Button, Spinner, useToast } from '../../components/ui';
+import { useAuth } from '../../hooks/useAuth';
+import { adminAPI } from '../../api/admin';
 
 export default function Admin() {
   const { user } = useAuth();

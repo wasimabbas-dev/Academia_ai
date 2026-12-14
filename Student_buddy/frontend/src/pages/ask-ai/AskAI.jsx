@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ragAPI } from '../api/rag';
-import { materialAPI } from '../api/materials';
-import { useCourses } from '../hooks/useCourses';
-import { useMaterials } from '../hooks/useMaterials';
-import { Spinner } from '../components/ui/Spinner';
-import { Modal } from '../components/ui';
-import { useToast } from '../components/ui/Toast';
-import SourceCitation from '../components/domain/SourceCitation';
-import { confidenceLabel, formatTime, validateQuestion } from '../lib/askHelpers';
+import { ragAPI } from '../../api/rag';
+import { materialAPI } from '../../api/materials';
+import { useCourses } from '../../hooks/useCourses';
+import { useMaterials } from '../../hooks/useMaterials';
+import { Spinner } from '../../components/ui/Spinner';
+import { Modal } from '../../components/ui';
+import { useToast } from '../../components/ui/Toast';
+import SourceCitation from '../../components/domain/SourceCitation';
+import { confidenceLabel, formatTime, validateQuestion } from '../../lib/askHelpers';
 import { ArrowUp, BookOpen, Bot, Check, Copy, Download, FileText, History, LoaderCircle, Paperclip, Sparkles, UserRound, X } from 'lucide-react';
 
 function toChatMessages(history = []) {

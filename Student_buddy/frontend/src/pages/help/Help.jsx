@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bell, BookOpen, CalendarCheck2, CalendarDays, CircleHelp, FileText, GraduationCap, LifeBuoy, MessageSquareText, Send, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button, Spinner, useToast } from '../components/ui';
-import { supportAPI } from '../api/support';
+import { Button, Spinner, useToast } from '../../components/ui';
+import { supportAPI } from '../../api/support';
 
 export default function Help() {
   const [issues, setIssues] = useState([]);

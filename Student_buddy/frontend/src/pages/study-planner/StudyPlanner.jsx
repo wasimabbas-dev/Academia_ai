@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, Clock3, RefreshCw, Sparkles, Trash2, WandSparkles } from 'lucide-react';
-import { Button, EmptyState, Modal, Spinner, useToast } from '../components/ui';
-import { studyPlanAPI } from '../api/studyPlans';
-import { courseAPI } from '../api/courses';
-import { taskAPI } from '../api/tasks';
-import { syllabusAPI } from '../api/syllabus';
-import { formatDate } from '../lib/format';
+import { Button, EmptyState, Modal, Spinner, useToast } from '../../components/ui';
+import { studyPlanAPI } from '../../api/studyPlans';
+import { courseAPI } from '../../api/courses';
+import { taskAPI } from '../../api/tasks';
+import { syllabusAPI } from '../../api/syllabus';
+import { formatDate } from '../../lib/format';
 
 export default function StudyPlanner() {
   const [plans, setPlans] = useState([]);

@@ -7,26 +7,26 @@ import AppShell from './components/layout/AppShell';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 
 // Pages
-import Dashboard from './pages/Dashboard';
+import Dashboard from './pages/dashboard/Dashboard';
 import CoursesList from './pages/Courses/CoursesList';
 import CourseDetails from './pages/Courses/CourseDetails';
-import Tasks from './pages/Tasks';
-import Timetable from './pages/Timetable';
+import Tasks from './pages/tasks/Tasks';
+import Timetable from './pages/timetable/Timetable';
 import MaterialsList from './pages/Materials/MaterialsList';
 import UploadMaterial from './pages/Materials/UploadMaterial';
-import AskAI from './pages/AskAI';
+import AskAI from './pages/ask-ai/AskAI';
 import QuizzesList from './pages/Quizzes/QuizzesList';
 import QuizAttempt from './pages/Quizzes/QuizAttempt';
 import QuizResults from './pages/Quizzes/QuizResults';
-import Settings from './pages/Settings';
-import Syllabus from './pages/Syllabus';
-import StudyPlanner from './pages/StudyPlanner';
-import RevisionCenter from './pages/RevisionCenter';
-import Progress from './pages/Progress';
-import Notifications from './pages/Notifications';
-import Help from './pages/Help';
-import Leaderboard from './pages/Leaderboard';
-import Admin from './pages/Admin';
+import Settings from './pages/settings/Settings';
+import Syllabus from './pages/syllabus/Syllabus';
+import StudyPlanner from './pages/study-planner/StudyPlanner';
+import RevisionCenter from './pages/revision-center/RevisionCenter';
+import Progress from './pages/progress/Progress';
+import Notifications from './pages/notifications/Notifications';
+import Help from './pages/help/Help';
+import Leaderboard from './pages/leaderboard/Leaderboard';
+import Admin from './pages/admin/Admin';
 
 // Auth pages
 import Login from './pages/auth/Login';

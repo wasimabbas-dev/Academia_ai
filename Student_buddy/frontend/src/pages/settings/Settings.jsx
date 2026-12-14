@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Bell, Camera, Check, ChevronRight, LockKeyhole, LogOut, Moon, Monitor, Sun, Trash2, UserRound, UsersRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Modal, useToast } from '../components/ui';
-import { authAPI } from '../api/auth';
-import { useAuth } from '../hooks/useAuth';
-import { useTheme } from '../context/ThemeContext';
+import { Button, Modal, useToast } from '../../components/ui';
+import { authAPI } from '../../api/auth';
+import { useAuth } from '../../hooks/useAuth';
+import { useTheme } from '../../context/ThemeContext';
 
 const sections = [
   { id: 'profile', label: 'Profile', icon: UserRound },

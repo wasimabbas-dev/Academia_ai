@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, BarChart3, BookOpen, Clock3, Target, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { EmptyState, Spinner } from '../components/ui';
-import { progressAPI } from '../api/progress';
+import { EmptyState, Spinner } from '../../components/ui';
+import { progressAPI } from '../../api/progress';
 
 const periods = [{ id: 'week', label: '7 days' }, { id: 'month', label: '30 days' }, { id: 'term', label: '90 days' }];
 

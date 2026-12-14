@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Check, CheckCircle2, Circle, Clock3, LoaderCircle, Plus, Save, Search, Trash2 } from 'lucide-react';
-import { useCourses } from '../hooks/useCourses';
-import { syllabusAPI } from '../api/syllabus';
-import { useToast } from '../components/ui/Toast';
-import { Button, EmptyState, Modal, Spinner } from '../components/ui';
-import { ProgressBar } from '../components/ui/ProgressBar';
+import { useCourses } from '../../hooks/useCourses';
+import { syllabusAPI } from '../../api/syllabus';
+import { useToast } from '../../components/ui/Toast';
+import { Button, EmptyState, Modal, Spinner } from '../../components/ui';
+import { ProgressBar } from '../../components/ui/ProgressBar';
 
 const filters = [
   { id: 'all', label: 'All topics' },

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, CheckCircle2, Clock3, LayoutGrid, List, Repeat2, Sparkles } from 'lucide-react';
-import { Badge, Button, EmptyState, ProgressBar, Spinner, useToast } from '../components/ui';
-import { revisionAPI } from '../api/revision';
+import { Badge, Button, EmptyState, ProgressBar, Spinner, useToast } from '../../components/ui';
+import { revisionAPI } from '../../api/revision';
 
 const grades = [
   { value: 'again', label: 'Again' },

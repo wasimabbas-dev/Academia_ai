@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Bell, BookOpen, CalendarClock, CheckCheck, Clock3, GraduationCap, X } from 'lucide-react';
-import { Button, EmptyState, Spinner, useToast } from '../components/ui';
-import { notificationAPI } from '../api/notifications';
+import { Button, EmptyState, Spinner, useToast } from '../../components/ui';
+import { notificationAPI } from '../../api/notifications';
 
 const filters = ['all', 'deadline', 'study', 'revision', 'quiz', 'system'];
 const metadata = {

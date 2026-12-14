@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, ShieldCheck, Trophy } from 'lucide-react';
-import { Button, EmptyState, Spinner } from '../components/ui';
-import { progressAPI } from '../api/progress';
+import { Button, EmptyState, Spinner } from '../../components/ui';
+import { progressAPI } from '../../api/progress';
 
 export default function Leaderboard() {
   const [data, setData] = useState(null);

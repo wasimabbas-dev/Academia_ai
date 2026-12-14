@@ -1,10 +1,10 @@
-import { useTimetable } from '../hooks/useTimetable';
-import { Button, Modal, Spinner, useToast } from '../components/ui';
+import { useTimetable } from '../../hooks/useTimetable';
+import { Button, Modal, Spinner, useToast } from '../../components/ui';
 import { Plus, AlertCircle, Calendar, Trash2, MapPin, BookOpen, CalendarPlus, LayoutGrid, List } from 'lucide-react';
 import { useState } from 'react';
-import { useCourses } from '../hooks/useCourses';
-import TimetableForm from '../components/forms/TimetableForm';
-import { timetableAPI } from '../api/timetable';
+import { useCourses } from '../../hooks/useCourses';
+import TimetableForm from '../../components/forms/TimetableForm';
+import { timetableAPI } from '../../api/timetable';
 import { Link } from 'react-router-dom';
 
 export default function Timetable() {

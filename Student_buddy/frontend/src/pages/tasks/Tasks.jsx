@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { EmptyState, Button, Modal, Spinner } from '../components/ui';
+import { EmptyState, Button, Modal, Spinner } from '../../components/ui';
 import { Plus, AlertCircle, CheckCircle2, Clock3, ListTodo, LayoutGrid, List } from 'lucide-react';
-import { useTasks } from '../hooks/useTasks';
-import { useCourses } from '../hooks/useCourses';
-import TaskForm from '../components/forms/TaskForm';
-import TaskItem from '../components/domain/TaskItem';
-import { taskAPI } from '../api/tasks';
-import { useToast } from '../components/ui/Toast';
+import { useTasks } from '../../hooks/useTasks';
+import { useCourses } from '../../hooks/useCourses';
+import TaskForm from '../../components/forms/TaskForm';
+import TaskItem from '../../components/domain/TaskItem';
+import { taskAPI } from '../../api/tasks';
+import { useToast } from '../../components/ui/Toast';
 
 export default function Tasks() {
   const { data, loading, error, refetch } = useTasks();

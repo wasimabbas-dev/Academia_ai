@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useDashboard } from '../hooks/useDashboard';
-import { useCourses } from '../hooks/useCourses';
-import { useTasks } from '../hooks/useTasks';
-import { useTimetable } from '../hooks/useTimetable';
-import { useAuth } from '../hooks/useAuth';
-import { EmptyState, Spinner, ProgressBar } from '../components/ui';
+import { useDashboard } from '../../hooks/useDashboard';
+import { useCourses } from '../../hooks/useCourses';
+import { useTasks } from '../../hooks/useTasks';
+import { useTimetable } from '../../hooks/useTimetable';
+import { useAuth } from '../../hooks/useAuth';
+import { EmptyState, Spinner, ProgressBar } from '../../components/ui';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Award, BookOpen, CalendarDays, Clock3, FileText, GraduationCap, Sparkles, Trophy, UserRound } from 'lucide-react';
-import { progressAPI } from '../api/progress';
+import { progressAPI } from '../../api/progress';
 
 const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
