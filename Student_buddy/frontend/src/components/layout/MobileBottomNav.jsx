@@ -13,7 +13,7 @@ const moreItems = [
   { path: '/syllabus', label: 'Syllabus', Icon: ClipboardList },
   { path: '/tasks', label: 'Assignments & exams', Icon: CheckSquare },
   { path: '/materials', label: 'Study materials', Icon: FileText },
-  { path: '/quizzes', label: 'Practice quizzes', Icon: GraduationCap },
+  { path: '/quizzes', label: 'Quizzes and tests', Icon: GraduationCap },
   { path: '/study-planner', label: 'Study planner', Icon: CalendarCheck2 },
   { path: '/revision', label: 'Revision center', Icon: Repeat2 },
   { path: '/progress', label: 'Progress reports', Icon: BarChart3 },

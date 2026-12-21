@@ -39,6 +39,7 @@ The user’s latest instruction requests completion of the project based on this
 ### Backend
 
 - `Student_buddy/backend/server.js`: Express middleware, limits, CORS and `/api` route mounting.
+- `Student_buddy/backend/src/middleware/audit.js`, `src/models/AuditLog.js`, and the Administration Logs tab: records successful API changes with safe route/action metadata and an actor reference; admin-only, paginated, and automatically expires after 180 days. Request bodies and secrets are excluded.
 - Controllers/routes/models under `backend/src/`: auth, courses, tasks, timetable, syllabus, PDF materials, quiz, RAG, study plan, spaced revision, notifications, progress, optional leaderboard, support, admin.
 - `middleware/auth.js` validates JWT, account status, and token version. `middleware/security.js` applies security headers and in-memory rate limits. `middleware/upload.js` limits uploads to 5 MB PDFs.
 - `services/gemini.js`: Gemini chat, embedding, grounded response, quiz generation and study-plan suggestion.
@@ -48,7 +49,7 @@ The user’s latest instruction requests completion of the project based on this
 
 ## Current known product limits
 
-- Account recovery has no email provider/token delivery endpoint. The UI discloses this; do not claim a reset email was sent.
+- Password recovery uses a one-time random token (hashed in MongoDB, 30-minute expiry, single use) and the Nodemailer SMTP service. Delivery is disabled until SMTP credentials and sender details are configured in backend `.env`; the backend `.env.example` lists required variables. No email delivery was tested without provider credentials.
 - Live Gemini, MongoDB, and Atlas retrieval behavior were not end-to-end verified in this workspace. A valid backend `.env`, deployed database and Gemini key are needed.
 - Atlas vector index name is `vector_index`, embedding model is `gemini-embedding-001`, and current backend validation expects 3,072 dimensions. The setup guide now matches that dimension. If embedding configuration changes, existing vectors need re-indexing/re-upload.
 - PDF extraction handles text PDFs only. Scanned PDFs require OCR; PPTX and other file types are unsupported.
@@ -57,13 +58,15 @@ The user’s latest instruction requests completion of the project based on this
 - Admin access requires assigning `role: "admin"` through a trusted database/bootstrap process; public registration must not set a role.
 - Leaderboard only shows consented users with the same university/program cohort and suppresses cohorts below three quiz-completing users.
 - User requested future reminders and topic tracking broadly, but this implementation provides in-app records/reminders only; no WhatsApp delivery or background scheduler is configured. Notifications are generated when the authenticated notifications page is requested.
-- Vite reports one JavaScript bundle above 500 kB after minification; build still succeeds. Consider lazy route splitting.
+- React routes are lazy-loaded. The latest production build splits pages and remains under Vite's 500 kB per-chunk warning threshold.
 
 ## Verification status
 
-- `npm run build` from `Student_buddy/frontend`: passed on 2026-12-12. Vite reports a non-blocking 541.14 kB minified chunk warning.
-- `node --check` across 53 backend JavaScript files: passed on 2026-12-12.
-- No automated tests, live MongoDB/Gemini integration, browser interaction, security audit, source-relevance evaluation, or deployment were run. Do not claim these are verified. Proposal evaluation still needs functional/security checks, citation/source correctness, answer faithfulness, latency/cost, and usability feedback with configured services.
+- Module 6 quiz/revision update: Gemini is called separately for each selected type; only selected formats are generated, including written-only quizzes. Objective scoring runs on the backend; written-answer grading calls Gemini with a server-held rubric. Results feed syllabus topic confidence. Revision/study-plan dates are clamped before upcoming exam tasks. Nine backend tests (including mocked Gemini format tests), existing frontend tests, production build, and backend syntax checks pass. Live AI grading/browser review remain pending.
+
+- Latest `npm run build` from `Student_buddy/frontend`: passed with lazy-loaded route chunks; no chunk exceeded 500 kB.
+- Latest `node --check` passed across 53 backend JavaScript files.
+- Focused scoring/scheduling and mocked Gemini tests have run; live MongoDB/Gemini integration, browser interaction, security audit, source-relevance evaluation, and deployment remain unverified. Do not claim these are verified. Proposal evaluation still needs functional/security checks, citation/source correctness, answer faithfulness, latency/cost, and usability feedback with configured services.
 
 ## Working principles
 

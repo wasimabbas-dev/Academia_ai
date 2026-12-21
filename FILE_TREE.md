@@ -29,12 +29,14 @@ Full project FYP/
 │   │   │   │   └── timetableController.js
 │   │   │   ├── middleware/
 │   │   │   │   ├── admin.js
+│   │   │   │   ├── audit.js
 │   │   │   │   ├── auth.js
 │   │   │   │   ├── errorHandler.js
 │   │   │   │   ├── security.js
 │   │   │   │   └── upload.js
 │   │   │   ├── models/
 │   │   │   │   ├── Chat.js
+│   │   │   │   ├── AuditLog.js
 │   │   │   │   ├── Course.js
 │   │   │   │   ├── Material.js
 │   │   │   │   ├── MaterialFile.js
@@ -64,8 +66,13 @@ Full project FYP/
 │   │   │   │   ├── syllabus.js
 │   │   │   │   ├── task.js
 │   │   │   │   └── timetable.js
-│   │   │   └── services/
-│   │   │       └── gemini.js
+│   │   │   ├── services/
+│   │   │   │   ├── emailService.js
+│   │   │   │   └── gemini.js
+│   │   │   └── lib/
+│   │   │       └── quizScoring.js
+│   │   ├── test/
+│   │   │   └── quizScoring.test.js
 │   │   ├── .env
 │   │   ├── .env.example
 │   │   ├── .gitignore

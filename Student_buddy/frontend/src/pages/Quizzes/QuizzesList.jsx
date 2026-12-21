@@ -1,9 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuizzes } from '../../hooks/useQuizzes';
 import { useCourses } from '../../hooks/useCourses';
 import { quizAPI } from '../../api/quizzes';
 import QuizCard from '../../components/domain/QuizCard';
+import { syllabusAPI } from '../../api/syllabus';
 import {
   EmptyState,
   Button,
@@ -19,11 +20,16 @@ import {
 } from 'lucide-react';
 
 export default function QuizzesList() {
+  const initialParams = new URLSearchParams(window.location.search);
   const { data, loading, error, refetch } = useQuizzes();
   const { data: courses, loading: coursesLoading } = useCourses();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [courseId, setCourseId] = useState('');
+  const [modalOpen, setModalOpen] = useState(Boolean(initialParams.get('topicId')));
+  const [courseId, setCourseId] = useState(initialParams.get('courseId') || '');
   const [numQuestions, setNumQuestions] = useState(5);
+  const [questionTypes, setQuestionTypes] = useState(['mcq']);
+  const [topicId, setTopicId] = useState(initialParams.get('topicId') || '');
+  const [topicPrepared, setTopicPrepared] = useState(false);
+  const [topics, setTopics] = useState([]);
   const [generating, setGenerating] = useState(false);
   const [courseFilter, setCourseFilter] = useState('');
   const [startQuiz, setStartQuiz] = useState(null);
@@ -32,6 +38,15 @@ export default function QuizzesList() {
   const navigate = useNavigate();
 
   const { addToast } = useToast();
+  const minimumQuestions = Math.max(1, questionTypes.length);
+
+  useEffect(() => {
+    let active = true;
+    if (!courseId) { setTopics([]); return () => { active = false; }; }
+    syllabusAPI.getByCourse(courseId).then((response) => { if (active) setTopics(response.data?.topics || []); }).catch(() => { if (active) setTopics([]); });
+    return () => { active = false; };
+  }, [courseId]);
+
 
   if (loading) {
     return (
@@ -70,13 +85,13 @@ export default function QuizzesList() {
       return;
     }
     const count = Number(numQuestions);
-    if (!Number.isInteger(count) || count < 1 || count > 20) {
-      addToast('Choose between 1 and 20 questions', 'error');
+    if (!Number.isInteger(count) || count < minimumQuestions || count > 20) {
+      addToast(`Choose between ${minimumQuestions} and 20 questions (at least one for each generated format).`, 'error');
       return;
     }
     setGenerating(true);
     try {
-      const response = await quizAPI.generate({ courseId, numQuestions: count });
+      const response = await quizAPI.generate({ courseId, numQuestions: count, questionTypes, ...(topicId ? { topicId } : {}) });
       addToast('Quiz generated successfully', 'success');
       setModalOpen(false);
       setNumQuestions(5);
@@ -110,7 +125,7 @@ export default function QuizzesList() {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Quizzes</h1>
+          <h1 className="page-title">Quizzes and tests</h1>
           <p className="page-description">
             Take and review quizzes generated from your course materials.
           </p>
@@ -119,7 +134,7 @@ export default function QuizzesList() {
           <Button variant="primary" onClick={() => setModalOpen(true)}>
             <span className="flex items-center gap-2">
               <Sparkles className="w-4 h-4" />
-              Generate Quiz
+              Create quiz or test
             </span>
           </Button>
           <Link
@@ -214,7 +229,7 @@ export default function QuizzesList() {
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#6366F1] flex items-center justify-center text-white shadow-md shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
-            <h2 className="modal-title !mb-0">Generate AI Quiz</h2>
+            <h2 className="modal-title !mb-0">Create a quiz or test</h2>
           </div>
 
           <form onSubmit={handleGenerate} className="space-y-4">
@@ -225,7 +240,7 @@ export default function QuizzesList() {
               <select
                 id="gen-course"
                 value={courseId}
-                onChange={(e) => setCourseId(e.target.value)}
+                onChange={(e) => { setCourseId(e.target.value); setTopicId(''); setTopicPrepared(false); }}
                 className="input-field w-full"
                 required
                 disabled={coursesLoading || generating}
@@ -240,6 +255,10 @@ export default function QuizzesList() {
               </select>
             </div>
 
+            {topics.length > 0 && <div><label className="field-label" htmlFor="gen-topic">Focus topic (optional)</label><select id="gen-topic" value={topicId} onChange={(e) => { setTopicId(e.target.value); setTopicPrepared(false); }} className="input-field w-full" disabled={generating}><option value="">Mixed course topics</option>{topics.map((topic) => <option key={topic._id} value={topic._id}>{topic.title}</option>)}</select>{topicId && <label className="mt-2 flex items-start gap-2 text-xs text-ink"><input type="checkbox" checked={topicPrepared} onChange={(e) => setTopicPrepared(e.target.checked)} disabled={generating} className="mt-0.5" /><span>I reviewed this topic and am ready for its test.</span></label>}</div>}
+
+            <fieldset className="space-y-2"><legend className="field-label">Question types (choose one or more)</legend>{[['mcq', 'Multiple choice'], ['fill_blank', 'Fill in the blank'], ['written', 'Written answer']].map(([value, label]) => <label key={value} className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={questionTypes.includes(value)} disabled={generating} onChange={(event) => setQuestionTypes((current) => event.target.checked ? [...current, value] : current.filter((type) => type !== value))} />{label}</label>)}</fieldset>
+
             <div>
               <label className="field-label" htmlFor="gen-num">
                 Number of Questions
@@ -249,13 +268,13 @@ export default function QuizzesList() {
                 type="number"
                 value={numQuestions}
                 onChange={(e) => setNumQuestions(e.target.value === '' ? '' : Number(e.target.value))}
-                min="1"
+                min={minimumQuestions}
                 max="20"
                 className="input-field w-full"
                 disabled={generating}
               />
               <p className="field-helper">
-                Between 1 and 20 questions.
+                Between {minimumQuestions} and 20 questions; at least one per generated format.
               </p>
             </div>
 
@@ -271,7 +290,7 @@ export default function QuizzesList() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={generating || !courseId}
+                disabled={generating || !courseId || !questionTypes.length || Number(numQuestions) < minimumQuestions || Boolean(topicId && !topicPrepared)}
               >
                 {generating ? (
                   <span className="inline-flex items-center gap-2">

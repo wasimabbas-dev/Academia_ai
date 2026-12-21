@@ -316,13 +316,13 @@ export default function QuizAttempt() {
                 </p>
               </div>
 
-              <div className="space-y-2 pl-0 sm:pl-11">
+              {q.questionType === 'written' ? <textarea rows={4} maxLength={2000} value={selected} onChange={(event) => setAnswers({ ...answers, [String(i)]: event.target.value })} placeholder="Write your answer here…" className="input-field ml-0 w-full resize-y text-sm sm:ml-11 sm:w-[calc(100%-2.75rem)]" aria-label={`Answer to question ${i + 1}`} /> : q.questionType === 'fill_blank' ? <input type="text" maxLength={2000} value={selected} onChange={(event) => setAnswers({ ...answers, [String(i)]: event.target.value })} placeholder="Your answer" className="input-field ml-0 w-full text-sm sm:ml-11 sm:w-[calc(100%-2.75rem)]" aria-label={`Answer to question ${i + 1}`} /> : <div className="space-y-1.5 pl-0 sm:pl-11">
                 {(q.options || []).map((opt, j) => {
                   const isSelected = selected === opt;
                   return (
                     <label
                       key={j}
-                      className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all duration-150 ${
+                      className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all duration-150 ${
                         isSelected
                           ? 'border-forest-700 bg-forest-50 ring-1 ring-forest-700/30'
                           : 'border-border bg-white hover:bg-forest-50/50 hover:border-forest-200'
@@ -339,25 +339,15 @@ export default function QuizAttempt() {
                             [String(i)]: e.target.value,
                           })
                         }
-                        className="sr-only"
+                        className="h-4 w-4 shrink-0 accent-blue-700"
                       />
-                      <span
-                        className={`shrink-0 w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
-                          isSelected
-                            ? 'border-forest-700 bg-forest-700 text-white'
-                            : 'border-ivory-400 bg-white'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {isSelected && <Check className="w-3 h-3" />}
-                      </span>
-                      <span className="text-sm sm:text-base text-ink flex-1">
+                      <span className="text-sm text-ink flex-1 leading-snug">
                         {opt}
                       </span>
                     </label>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           );
         })}

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React, { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Sidebar from './Sidebar';
@@ -22,11 +22,13 @@ export default function AppShell() {
           <main className="app-main-scroll flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--background)]">
             <div className="app-main-content flex min-h-full flex-1 flex-col animate-fade-in">
               <div className="min-h-0 flex-1">
-                <Outlet />
+                <Suspense fallback={<div className="page-container text-sm text-mute" role="status">Loading page…</div>}>
+                  <Outlet />
+                </Suspense>
               </div>
-              {location.pathname === '/' && <AppFooter />}
             </div>
           </main>
+          {location.pathname === '/' && <AppFooter />}
         </div>
       </div>
       <MobileBottomNav isAdmin={user?.role === 'admin'} />

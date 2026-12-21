@@ -44,8 +44,11 @@ exports.generatePlan = async (req, res, next) => {
             .map((topic) => ({ id: String(topic._id), courseId: syllabus.course._id, course: syllabus.course.title, title: topic.title })));
         allTopics.push(...tasks.filter((task) => task.course).map((task) => ({
             id: String(task._id), courseId: task.course._id, course: task.course.title,
-            title: `Prepare for ${task.type}: ${task.title}`, confidence: 35, isTask: true,
+            title: `Prepare for ${task.type}: ${task.title}`, confidence: 35, isTask: true, dueDate: task.dueDate,
         })));
+        const exams = await Task.find({ user: req.user._id, type: 'exam', status: 'pending', dueDate: { $gte: new Date() } }).select('course dueDate').sort({ dueDate: 1 }).lean();
+        const examByCourse = new Map();
+        for (const exam of exams) if (!examByCourse.has(String(exam.course))) examByCourse.set(String(exam.course), exam.dueDate);
         const records = allTopics.length ? await RevisionRecord.find({ user: req.user._id, topicId: { $in: allTopics.map((topic) => topic.id) } }).lean() : [];
         const recordById = new Map(records.map((record) => [String(record.topicId), record]));
         allTopics.forEach((topic) => { topic.confidence = recordById.get(topic.id)?.confidence ?? 0; });
@@ -73,6 +76,12 @@ exports.generatePlan = async (req, res, next) => {
             const startsAt = new Date(now);
             startsAt.setUTCDate(startsAt.getUTCDate() + index + 1);
             startsAt.setUTCHours(13, 0, 0, 0);
+            const examDate = examByCourse.get(String(topic.courseId));
+            if (examDate && startsAt >= examDate) {
+                const beforeExam = new Date(examDate.getTime() - 12 * 60 * 60 * 1000);
+                startsAt.setTime(Math.max(Date.now(), beforeExam.getTime()));
+            }
+            if (topic.isTask && topic.dueDate && startsAt >= new Date(topic.dueDate)) startsAt.setTime(Math.max(Date.now(), new Date(topic.dueDate).getTime() - 12 * 60 * 60 * 1000));
             return [{
                 course: topic.courseId,
                 ...(topic.isTask ? { task: topic.id } : { topicId: topic.id }),

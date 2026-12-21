@@ -1,38 +1,36 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
-
-// Layout
 import AppShell from './components/layout/AppShell';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 
 // Pages
-import Dashboard from './pages/dashboard/Dashboard';
-import CoursesList from './pages/Courses/CoursesList';
-import CourseDetails from './pages/Courses/CourseDetails';
-import Tasks from './pages/tasks/Tasks';
-import Timetable from './pages/timetable/Timetable';
-import MaterialsList from './pages/Materials/MaterialsList';
-import UploadMaterial from './pages/Materials/UploadMaterial';
-import AskAI from './pages/ask-ai/AskAI';
-import QuizzesList from './pages/Quizzes/QuizzesList';
-import QuizAttempt from './pages/Quizzes/QuizAttempt';
-import QuizResults from './pages/Quizzes/QuizResults';
-import Settings from './pages/settings/Settings';
-import Syllabus from './pages/syllabus/Syllabus';
-import StudyPlanner from './pages/study-planner/StudyPlanner';
-import RevisionCenter from './pages/revision-center/RevisionCenter';
-import Progress from './pages/progress/Progress';
-import Notifications from './pages/notifications/Notifications';
-import Help from './pages/help/Help';
-import Leaderboard from './pages/leaderboard/Leaderboard';
-import Admin from './pages/admin/Admin';
+const Dashboard = lazy(() => import('./pages/dashboard/Dashboard'));
+const CoursesList = lazy(() => import('./pages/Courses/CoursesList'));
+const CourseDetails = lazy(() => import('./pages/Courses/CourseDetails'));
+const Tasks = lazy(() => import('./pages/tasks/Tasks'));
+const Timetable = lazy(() => import('./pages/timetable/Timetable'));
+const MaterialsList = lazy(() => import('./pages/Materials/MaterialsList'));
+const UploadMaterial = lazy(() => import('./pages/Materials/UploadMaterial'));
+const AskAI = lazy(() => import('./pages/ask-ai/AskAI'));
+const QuizzesList = lazy(() => import('./pages/Quizzes/QuizzesList'));
+const QuizAttempt = lazy(() => import('./pages/Quizzes/QuizAttempt'));
+const QuizResults = lazy(() => import('./pages/Quizzes/QuizResults'));
+const Settings = lazy(() => import('./pages/settings/Settings'));
+const Syllabus = lazy(() => import('./pages/syllabus/Syllabus'));
+const StudyPlanner = lazy(() => import('./pages/study-planner/StudyPlanner'));
+const RevisionCenter = lazy(() => import('./pages/revision-center/RevisionCenter'));
+const Progress = lazy(() => import('./pages/progress/Progress'));
+const Notifications = lazy(() => import('./pages/notifications/Notifications'));
+const Help = lazy(() => import('./pages/help/Help'));
+const Leaderboard = lazy(() => import('./pages/leaderboard/Leaderboard'));
+const Admin = lazy(() => import('./pages/admin/Admin'));
 
 // Auth pages
-import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
-import ForgotPassword from './pages/auth/ForgotPassword';
-import NotFound from './pages/auth/NotFound';
+const Login = lazy(() => import('./pages/auth/Login'));
+const Register = lazy(() => import('./pages/auth/Register'));
+const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
+const NotFound = lazy(() => import('./pages/auth/NotFound'));
 
 function App() {
   const { user, loading } = useAuth();
@@ -45,6 +43,7 @@ function App() {
   if (!initialized) return null;
 
   return (
+    <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center text-sm text-mute" role="status">Loading page…</div>}>
     <Routes>
       {/* Auth (public) */}
       <Route path="/login" element={<Login />} />
@@ -85,6 +84,7 @@ function App() {
       {/* Redirects */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }
 

@@ -14,6 +14,8 @@ const StudyPlan = require('../models/StudyPlan');
 const RevisionRecord = require('../models/RevisionRecord');
 const Notification = require('../models/Notification');
 const SupportIssue = require('../models/SupportIssue');
+const crypto = require('crypto');
+const { isEmailConfigured, sendPasswordResetEmail } = require('../services/emailService');
 
 const signToken = (user) =>
     jwt.sign({ id: user._id, tokenVersion: user.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -89,6 +91,58 @@ exports.login = async (req, res, next) => {
             token: signToken(user),
             user: publicUser(user),
         });
+    } catch (err) { next(err); }
+};
+
+exports.requestPasswordReset = async (req, res, next) => {
+    try {
+        if (!isEmailConfigured()) return res.status(503).json({ message: 'Password reset email is not configured yet. Contact the project administrator.' });
+        if (!requireDb(res)) return;
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+        const user = await User.findOne({ email });
+        if (!user || user.status === 'suspended') return res.json({ message: 'If an active account uses that email, a reset link will be sent.' });
+
+        const token = crypto.randomBytes(32).toString('hex');
+        user.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        user.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        await user.save();
+        const frontendUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
+        const resetUrl = `${frontendUrl}/forgot-password?token=${encodeURIComponent(token)}`;
+        try {
+            await sendPasswordResetEmail({ to: user.email, resetUrl });
+        } catch (mailError) {
+            await User.updateOne({ _id: user._id }, { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } });
+            console.error('Password reset email could not be sent.');
+            const authFailure = mailError?.code === 'EAUTH' || mailError?.responseCode === 535;
+            return res.status(503).json({ message: authFailure
+                ? 'Gmail rejected the SMTP login. Use a Google App Password and check SMTP_USER.'
+                : 'The reset email could not be sent. Check the SMTP host and port, then try again.' });
+        }
+        res.json({ message: 'If an active account uses that email, a reset link will be sent.' });
+    } catch (err) { next(err); }
+};
+
+exports.resetPassword = async (req, res, next) => {
+    try {
+        if (!requireDb(res)) return;
+        const { token, newPassword } = req.body;
+        if (typeof token !== 'string' || !/^[a-f\d]{64}$/i.test(token) || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+            return res.status(400).json({ message: 'Reset link or new password is invalid.' });
+        }
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const passwordHash = await bcrypt.hash(newPassword, 10);
+        const user = await User.findOneAndUpdate({
+            passwordResetTokenHash: tokenHash,
+            passwordResetExpiresAt: { $gt: new Date() },
+            status: 'active',
+        }, {
+            $set: { password: passwordHash },
+            $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
+            $inc: { tokenVersion: 1 },
+        }, { new: true, runValidators: true });
+        if (!user) return res.status(400).json({ message: 'This reset link is invalid or has expired. Request a new one.' });
+        res.json({ message: 'Password reset successfully. Sign in with your new password.' });
     } catch (err) { next(err); }
 };
 

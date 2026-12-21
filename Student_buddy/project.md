@@ -1,5 +1,16 @@
 # 🎓 Student Buddy - Full Project Documentation
 
+> **Current continuation status:** Read this section first when resuming work. The codebase is the source of truth; older sections below may omit features added later.
+>
+> - **Module 2 — Accounts and security:** Core implementation is present: registration validation, bcrypt password hashing, login, 7-day JWTs, protected frontend routes and backend APIs, logout, token-version invalidation, suspended-account checks, and owner-scoped data queries. Google OAuth is not implemented. Authentication has not been verified end-to-end against a live database.
+> - **Module 3 — Academic management:** Dashboard, courses, timetable, syllabus, tasks/deadlines are implemented in frontend and backend. They have not yet been verified as complete user flows against a live database.
+> - **Most recent checks (2026-12-21):** Frontend production build passed with no chunk above 500 kB; all 9 backend tests and all 3 frontend test files passed. Live Gemini/Mongo end-to-end flows and physical mobile/tablet device checks remain unverified.
+> - **Next task:** Finish configured-service end-to-end checks and deploy to the chosen hosting target. Do not start duplicate local servers or expose `.env` values.
+> - **Bundle warning resolved:** Page routes use React lazy loading and each production JS chunk is now under 500 kB.
+> - **Known boundaries:** Password-reset flow and Nodemailer SMTP transport are implemented, but email delivery stays disabled until SMTP provider credentials are added to backend `.env`. Scanned-PDF OCR is unsupported; reminders are in-app and generated when notifications are requested (no background scheduler/WhatsApp); deployment and proposal evaluation are unverified. See `PROJECT_HANDOFF.md` for the broader feature map and limitations.
+> - **Module 6 update:** Quiz items support multiple choice, fill-in-the-blank, and short written responses. Objective answers are scored on the backend; written responses are graded by Gemini against a server-held rubric. Attempts persist per-question scores/feedback and feed syllabus-topic confidence. The Revision Center links to topic-specific test creation. Revision and study-plan dates are clamped before upcoming exam tasks. Written response text is sent to Gemini for grading; avoid including personal identifiers in answers.
+> - **Latest checks (2026-12-21):** `npm test` in `Student_buddy/backend` passes 9 scoring/scheduling and mocked Gemini format-generation tests. Frontend `node --test tests/*.test.mjs` passes all 3 test files (15 helper assertions and import/export audits). `npm run build` passes; largest initial JS chunk is 243.22 kB and Vite's 500 kB warning is gone. Mobile layouts were reviewed in source (breakpoint styles and bottom navigation); physical viewport/device checks, live AI grading and full browser end-to-end review remain pending.
+
 > MERN Stack AI-Powered Academic Assistant Platform  
 > Backend: Node.js + Express + MongoDB Atlas | Frontend: React + Vite + Tailwind CSS  
 > AI: Google Gemini API (v1beta) for RAG Q&A and Quiz Generation

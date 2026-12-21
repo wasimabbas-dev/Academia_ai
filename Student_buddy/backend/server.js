@@ -19,6 +19,7 @@ const progressRoutes = require('./src/routes/progress');
 const leaderboardRoutes = require('./src/routes/leaderboard');
 const supportRoutes = require('./src/routes/support');
 const adminRoutes = require('./src/routes/admin');
+const auditSuccessfulChanges = require('./src/middleware/audit');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -36,6 +37,7 @@ app.use('/api', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 300, bucket
 app.use('/api/auth', createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 30, bucket: 'auth' }));
 app.use('/api/rag/ask', createRateLimiter({ windowMs: 60 * 1000, limit: 12, bucket: 'rag' }));
 app.use('/api/quizzes/generate', createRateLimiter({ windowMs: 60 * 1000, limit: 4, bucket: 'quiz-generation' }));
+app.use(auditSuccessfulChanges);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

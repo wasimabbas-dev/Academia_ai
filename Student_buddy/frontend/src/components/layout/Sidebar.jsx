@@ -24,7 +24,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
     { label: 'Study tools', items: [
       { path: '/ask', label: 'Ask AI', icon: Sparkles, featured: true },
       { path: '/study-planner', label: 'Study planner', icon: CalendarCheck2 },
-      { path: '/quizzes', label: 'Practice quizzes', icon: GraduationCap },
+      { path: '/quizzes', label: 'Quizzes and tests', icon: GraduationCap },
       { path: '/revision', label: 'Revision center', icon: Repeat2 },
     ] },
     { label: 'Insights', items: [

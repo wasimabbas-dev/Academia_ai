@@ -5,6 +5,19 @@ const Task = require('../models/Task');
 const Material = require('../models/Material');
 const Quiz = require('../models/Quiz');
 const SupportIssue = require('../models/SupportIssue');
+const AuditLog = require('../models/AuditLog');
+
+exports.listAuditLogs = async (req, res, next) => {
+    try {
+        const page = Math.max(1, Math.min(100000, Number.parseInt(req.query.page, 10) || 1));
+        const limit = 50;
+        const [items, total] = await Promise.all([
+            AuditLog.find().sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).select('actorId action outcome statusCode createdAt').lean(),
+            AuditLog.countDocuments(),
+        ]);
+        res.json({ items, page, limit, total, pages: Math.ceil(total / limit) });
+    } catch (err) { next(err); }
+};
 
 exports.getOverview = async (req, res, next) => {
     try {

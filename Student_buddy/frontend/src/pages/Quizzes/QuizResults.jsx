@@ -64,10 +64,9 @@ const QuizResults = () => {
   // Backend stores `score` as a 0-100 percentage, not a raw point count
   const scorePercentage =
     totalQuestions > 0 ? Math.round(result.score || 0) : 0;
-  const correctCount =
-    totalQuestions > 0
-      ? Math.round((scorePercentage / 100) * totalQuestions)
-      : 0;
+  const lastAttempt = result.attempts?.[result.attempts.length - 1];
+  const questionResults = lastAttempt?.questionResults || [];
+  const correctCount = questionResults.filter((item) => item.correct).length;
   const isPassed = scorePercentage >= 50;
 
   return (
@@ -111,7 +110,7 @@ const QuizResults = () => {
                   {scorePercentage}%
                 </span>
                 <span className="text-lg sm:text-xl text-mute font-medium">
-                  {correctCount} / {totalQuestions}
+                  {correctCount} / {totalQuestions} questions at 70%+
                 </span>
               </div>
               <p
@@ -163,7 +162,8 @@ const QuizResults = () => {
           const userAnswer = result.userAnswers
             ? result.userAnswers[index]
             : null;
-          const isCorrect = userAnswer === question.correctAnswer;
+          const grading = questionResults[index];
+          const isCorrect = grading?.correct ?? userAnswer === question.correctAnswer;
 
           return (
             <div key={index} className="card !p-5 sm:!p-6">
@@ -177,12 +177,10 @@ const QuizResults = () => {
                 >
                   {index + 1}
                 </span>
-                <h3 className="text-base sm:text-lg font-medium text-ink leading-snug pt-1">
-                  {question.questionText}
-                </h3>
+                <div className="min-w-0 flex-1"><p className="text-base sm:text-lg font-medium text-ink leading-snug pt-1">{question.questionText}</p><p className="mt-1 text-xs text-mute">{question.questionType === 'written' ? 'Written answer' : question.questionType === 'fill_blank' ? 'Fill in the blank' : 'Multiple choice'} · {grading?.earned ?? (isCorrect ? 100 : 0)}%</p></div>
               </div>
 
-              <div className="sm:ml-11 space-y-2">
+              {question.questionType === 'written' || question.questionType === 'fill_blank' ? <div className="sm:ml-11 rounded-lg border border-border bg-[var(--background)] p-3 text-sm text-ink"><p><strong>Your answer:</strong> {userAnswer || 'No answer'}</p>{question.questionType === 'fill_blank' && <p className="mt-2"><strong>Expected:</strong> {question.correctAnswer}{question.acceptedAnswers?.length ? `, ${question.acceptedAnswers.join(', ')}` : ''}</p>}{grading?.feedback && <p className="mt-2"><strong>AI feedback:</strong> {grading.feedback}</p>}</div> : <div className="sm:ml-11 space-y-2">
                 {question.options.map((option, optIndex) => {
                   const isSelected = userAnswer === option;
                   const isCorrectOption = question.correctAnswer === option;
@@ -240,7 +238,7 @@ const QuizResults = () => {
                     </div>
                   );
                 })}
-              </div>
+              </div>}
 
               {question.explanation && (
                 <div className="sm:ml-11 mt-4 p-3 rounded-xl bg-terra-50 border border-terra-100">

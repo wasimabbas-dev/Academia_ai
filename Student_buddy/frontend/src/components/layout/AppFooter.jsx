@@ -10,7 +10,7 @@ export default function AppFooter() {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-semibold text-ink">Academia AI</span>
           <span aria-hidden="true">·</span>
-          <span>Built for student learning and academic organization</span>
+          <span>AI for student learning and academic organization</span>
           <span className="inline-flex items-center gap-1 text-forest-700" title="Supporting student well-being"><HeartPulse className="h-3.5 w-3.5" /><span className="sr-only">Supporting student well-being</span></span>
         </div>
         <div className="flex items-center gap-3">

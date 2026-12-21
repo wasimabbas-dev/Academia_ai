@@ -2,8 +2,11 @@ const mongoose = require('mongoose');
 
 const questionSchema = new mongoose.Schema({
     questionText: { type: String, required: true },
-    options: [{ type: String, required: true }], // Array of 4 choices
-    correctAnswer: { type: String, required: true }, // The correct option text
+    questionType: { type: String, enum: ['mcq', 'fill_blank', 'written'], default: 'mcq' },
+    options: [{ type: String }],
+    correctAnswer: { type: String, default: '' },
+    acceptedAnswers: [{ type: String }],
+    rubric: { type: String, maxlength: 1200, default: '' },
     explanation: { type: String }, // Optional explanation for revision
     topic: { type: String, trim: true, maxlength: 200, default: '' },
 });
@@ -12,7 +15,7 @@ const attemptSchema = new mongoose.Schema({
     answers: [{ type: String }],
     score: { type: Number, min: 0, max: 100, required: true },
     submittedAt: { type: Date, default: Date.now },
-    questionResults: [{ topic: String, correct: Boolean }],
+    questionResults: [{ topic: String, correct: Boolean, earned: { type: Number, min: 0, max: 100 }, feedback: { type: String, maxlength: 500 } }],
 }, { _id: false });
 
 const quizSchema = new mongoose.Schema({

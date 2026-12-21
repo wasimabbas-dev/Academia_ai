@@ -3,6 +3,13 @@ const Course = require('../models/Course');
 const Syllabus = require('../models/Syllabus');
 const RevisionRecord = require('../models/RevisionRecord');
 const Notification = require('../models/Notification');
+const Task = require('../models/Task');
+const { getIntervalDays, clampBeforeExam } = require('../lib/quizScoring');
+
+async function avoidExamDay(userId, courseId, proposed) {
+    const exam = await Task.findOne({ user: userId, course: courseId, type: 'exam', status: 'pending', dueDate: { $gte: new Date() } }).sort({ dueDate: 1 }).select('dueDate').lean();
+    return clampBeforeExam(proposed, exam?.dueDate, new Date());
+}
 
 exports.listRevisions = async (req, res, next) => {
     try {
@@ -35,17 +42,12 @@ exports.reviewTopic = async (req, res, next) => {
         if (!['again', 'hard', 'good', 'easy'].includes(grade)) return res.status(400).json({ message: 'Choose Again, Hard, Good, or Easy.' });
         const record = await RevisionRecord.findOne({ _id: req.params.id, user: req.user._id });
         if (!record) return res.status(404).json({ message: 'Revision topic not found.' });
-        const interval = {
-            again: 1,
-            hard: Math.max(2, Math.round((record.intervalDays || 1) * 1.2)),
-            good: Math.max(2, (record.intervalDays || 1) * 2),
-            easy: Math.max(4, Math.round((record.intervalDays || 1) * 2.5)),
-        }[grade];
+        const interval = getIntervalDays(grade, record.intervalDays || 1);
         const confidenceDelta = { again: -12, hard: 2, good: 8, easy: 14 }[grade];
         const now = new Date();
         record.lastReviewedAt = now;
         record.intervalDays = Math.min(interval, 60);
-        record.nextReviewAt = new Date(now.getTime() + record.intervalDays * 86400000);
+        record.nextReviewAt = await avoidExamDay(req.user._id, record.course, new Date(now.getTime() + record.intervalDays * 86400000));
         record.reviewCount += 1;
         record.confidence = Math.max(0, Math.min(100, record.confidence + confidenceDelta));
         record.history.push({ grade, reviewedAt: now });
@@ -71,6 +73,6 @@ exports.syncSyllabusTopic = async ({ userId, courseId, topicId, topic, score }) 
     record.quizAttempts += 1;
     const days = score < 50 ? 1 : score < 65 ? 2 : score < 80 ? 4 : 7;
     record.intervalDays = days;
-    record.nextReviewAt = new Date(Date.now() + days * 86400000);
+    record.nextReviewAt = await avoidExamDay(userId, courseId, new Date(Date.now() + days * 86400000));
     await record.save();
 };
