@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
 
 const chunkSchema = new mongoose.Schema({
+    title: { type: String, default: '' },
     text: { type: String, required: true },
     page: { type: Number },
-    embedding: { type: [Number], required: true },
+    embedding: { type: [Number], default: [] },
 }, { _id: false });
 
 const materialSchema = new mongoose.Schema({
@@ -14,6 +15,8 @@ const materialSchema = new mongoose.Schema({
     chunks: [chunkSchema],
     chunkCount: { type: Number, default: 0 },
     pageCount: { type: Number, default: 0 },
+    localOnly: { type: Boolean, default: false },
+    layoutIndexed: { type: Boolean, default: false },
 }, { timestamps: true });
 
 // Atlas Vector Search index (create in Atlas UI — see Phase B Step B3)

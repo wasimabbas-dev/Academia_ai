@@ -16,7 +16,7 @@ Proposal: `E:\7th samester\Academia Proposal FYP\Academia_AI_FYP_Proposal_Waseem
 
 Academia AI is a student academic workspace. The proposal includes accounts/profiles, course and timetable management, syllabus and milestones, assignments/quizzes/exams, editable AI study plans, PDF upload, page-aware RAG citations, evidence-aware and clearly separated general answers, AI quizzes with explanations, topic confidence, spaced revision, in-app notifications, progress reports, optional consent-based leaderboard, admin/support tools, deployment, and evaluation.
 
-The user’s latest instruction requests completion of the project based on this proposal. Accordingly, study planner, revision, topic tracking, reminders, reports, leaderboard, support, and admin features are now in scope. WhatsApp, native mobile apps, and LLM training are beyond the proposal’s first version. OCR is conditional and not implemented.
+The user’s latest instruction requests completion of the project based on this proposal. Study planner, revision, topic tracking, reminders, reports, leaderboard, support, admin features and local OCR are in scope. WhatsApp, native mobile apps, and LLM training are beyond the proposal’s first version.
 
 ## Implementation map
 
@@ -52,7 +52,7 @@ The user’s latest instruction requests completion of the project based on this
 - Password recovery uses a one-time random token (hashed in MongoDB, 30-minute expiry, single use) and the Nodemailer SMTP service. Delivery is disabled until SMTP credentials and sender details are configured in backend `.env`; the backend `.env.example` lists required variables. No email delivery was tested without provider credentials.
 - Live Gemini, MongoDB, and Atlas retrieval behavior were not end-to-end verified in this workspace. A valid backend `.env`, deployed database and Gemini key are needed.
 - Atlas vector index name is `vector_index`, embedding model is `gemini-embedding-001`, and current backend validation expects 3,072 dimensions. The setup guide now matches that dimension. If embedding configuration changes, existing vectors need re-indexing/re-upload.
-- PDF extraction handles text PDFs only. Scanned PDFs require OCR; PPTX and other file types are unsupported.
+- Material uploads support PDF, DOCX, PNG, JPEG and WebP up to 5 MB. English OCR runs locally using Tesseract. PDF pages without enough text are scanned automatically, and the upload form can scan every page. Scanning is limited to 20 PDF pages and 10 embedded DOCX images. DOCX text and scans are stored in MongoDB with local text search. They return matching passages in Ask AI, and are excluded from Gemini quiz generation. Generative answers from these materials require an explicit decision about sending extracted text to Gemini. PPTX and legacy DOC are unsupported.
 - The current in-memory IP rate limiter is suitable for a single process, not distributed production. Use a shared store and consider proxy/IP configuration before horizontally scaling.
 - Account/course cascades use multiple Mongo operations without a transaction; partial cleanup can occur if the database fails mid-operation. A transaction-capable replica set and transactional cascade are a production-hardening follow-up.
 - Admin access requires assigning `role: "admin"` through a trusted database/bootstrap process; public registration must not set a role.

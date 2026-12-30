@@ -42,6 +42,11 @@ export default function MaterialsList() {
     setPreviewUrl('');
     setPreviewText('');
     try {
+      if (/\.docx$/i.test(material.fileName || '')) {
+        const { data } = await materialAPI.getText(material._id);
+        setPreviewText(data.text || 'No extracted text is available for this document.');
+        return;
+      }
       const response = await materialAPI.openFile(material._id);
       setPreviewUrl(URL.createObjectURL(response.data));
     } catch (err) {
@@ -214,7 +219,7 @@ export default function MaterialsList() {
             <iframe title={`PDF preview: ${previewMaterial?.fileName || 'study material'}`} src={previewUrl} className="w-full h-[72vh] rounded-xl border border-border bg-white" />
           ) : previewText ? (
             <div className="h-[72vh] overflow-y-auto rounded-xl border border-border bg-white p-5 sm:p-7">
-              <div className="mb-4 rounded-xl bg-warning-light/50 px-4 py-3 text-sm text-warning-text">This upload predates in-app PDF storage. This is the extracted text saved with it.</div>
+              <div className="mb-4 rounded-xl bg-warning-light/50 px-4 py-3 text-sm text-warning-text">Showing the extracted text saved with this material.</div>
               <div className="flex items-center gap-2 text-xs text-mute mb-4"><BookOpen className="w-4 h-4" /> {previewMaterial?.pageCount || 0} pages · extracted text</div>
               <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-ink">{previewText}</pre>
             </div>

@@ -182,14 +182,14 @@ exports.generateQuiz = async (req, res, next) => {
 
         // Step A: Fetch materials for this course
         const [materials, syllabus] = await Promise.all([
-            Material.find({ course: courseId, user: req.user._id }).select('extractedText chunks fileName'),
+            Material.find({ course: courseId, user: req.user._id, localOnly: { $ne: true } }).select('extractedText chunks fileName'),
             Syllabus.findOne({ user: req.user._id, course: courseId }).lean(),
         ]);
         const selectedTopic = topicId ? (syllabus?.topics || []).find((topic) => String(topic._id) === String(topicId)) : null;
         if (topicId && !selectedTopic) return res.status(404).json({ message: 'Syllabus topic not found.' });
 
         if (!materials || materials.length === 0) {
-            return res.status(404).json({ message: 'No materials found for this course' });
+            return res.status(404).json({ message: 'No materials available for AI quiz generation. Locally scanned materials are kept on the server.' });
         }
 
         // Combine all extracted text and chunks into context

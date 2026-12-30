@@ -11,6 +11,22 @@ import SourceCitation from '../../components/domain/SourceCitation';
 import { confidenceLabel, formatTime, validateQuestion } from '../../lib/askHelpers';
 import { ArrowUp, BookOpen, Bot, Check, Copy, Download, FileText, History, LoaderCircle, Paperclip, Sparkles, UserRound, X } from 'lucide-react';
 
+function AnswerText({ content = '' }) {
+  const inline = (text) => text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+    part.startsWith('**') && part.endsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong> : part);
+  const blocks = String(content).split(/\n\s*\n/).filter(Boolean);
+  const hasTitle = /^\s*(?:#{1,6}\s|\*\*[^*]+\*\*)/.test(content);
+  return <div className="space-y-3 break-words leading-7">
+    {!hasTitle && <h3 className="text-base font-bold text-ink">Answer</h3>}
+    {blocks.flatMap(block => block.split('\n')).filter(line => line.trim()).map((line, index) => {
+      const heading = line.match(/^#{1,6}\s+(.+)$/);
+      if (heading) return <h3 key={index} className="text-base font-bold text-ink">{inline(heading[1])}</h3>;
+      const text = line.replace(/^\s*[-*]\s+/, '').replace(/\s+\[\d+\]$/, '');
+      return <p key={index} className="whitespace-pre-wrap">{inline(text)}</p>;
+    })}
+  </div>;
+}
+
 function toChatMessages(history = []) {
   return [...history].reverse().flatMap((item) => [
     { id: `q-${item._id}`, role: 'user', content: item.question, createdAt: item.createdAt },
@@ -43,6 +59,12 @@ export default function AskAI() {
   const courseMaterials = useMemo(() => materials.filter((material) => (material.course?._id || material.course) === courseId), [materials, courseId]);
   const selectedCourse = courses.find((course) => course._id === courseId);
   const hasAllMaterials = courseMaterials.length > 0 && courseMaterials.every((material) => selectedMaterialIds.includes(material._id));
+
+  useEffect(() => {
+    if (mode === 'course' && courses.length && !courses.some(course => course._id === courseId)) {
+      setCourseId(courses[0]._id);
+    }
+  }, [mode, courses, courseId]);
 
   const refreshRecentChats = useCallback(async () => {
     setRecentLoading(true);
@@ -142,12 +164,12 @@ export default function AskAI() {
       addToast('Choose a course before attaching a PDF.', 'warning');
       return;
     }
-    if (file.type !== 'application/pdf' || !file.name.toLowerCase().endsWith('.pdf')) {
-      addToast('Choose a PDF file.', 'error');
+    if (!/\.(pdf|docx|png|jpe?g|webp)$/i.test(file.name)) {
+      addToast('Choose a PDF, DOCX or image file.', 'error');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      addToast('PDF files must be 5 MB or smaller.', 'error');
+      addToast('Files must be 5 MB or smaller.', 'error');
       return;
     }
 
@@ -160,9 +182,9 @@ export default function AskAI() {
       await refetchMaterials();
       if (data.materialId) setSelectedMaterialIds((current) => [...new Set([...current, data.materialId])]);
       setAttachedFile({ courseId, name: data.fileName || file.name, id: data.materialId });
-      addToast(`PDF added to ${selectedCourse?.title || 'this course'} and selected for course questions.`, 'success');
+      addToast(`Material added to ${selectedCourse?.title || 'this course'} and selected for course questions.`, 'success');
     } catch (err) {
-      addToast(err.response?.data?.message || 'Could not upload this PDF.', 'error');
+      addToast(err.response?.data?.message || 'Could not upload this material.', 'error');
     } finally {
       setUploadingAttachment(false);
     }
@@ -205,21 +227,19 @@ export default function AskAI() {
 
   return (
     <div className="ask-ai-page page-container !flex !h-full !min-h-0 !flex-col !overflow-hidden !py-3 sm:!py-4 xl:max-w-[1320px] xl:!py-4">
-      <header className="mb-2 shrink-0 sm:mb-3 xl:mb-3">
-        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">Study assistant</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">Ask AI</h1><p className="mt-1.5 text-sm text-mute">Ask a question, or choose a course to use its PDFs.</p></div><button type="button" onClick={() => { setRecentOpen(true); refreshRecentChats(); }} className="mt-1 inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-border bg-[var(--surface)] px-3 text-xs font-medium text-ink hover:bg-[var(--background)]"><History className="h-4 w-4" /><span className="hidden sm:inline">Recent chats</span><span className="sm:hidden">Recent</span></button></div>
+      <header className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">Study assistant</p>
+          <h1 className="mt-1 text-2xl font-semibold text-ink sm:text-[28px]">Ask AI</h1>
+          <p className="mt-1 text-sm text-mute">Ask a general question or use your course materials.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Question mode" className="inline-flex rounded-xl border border-border bg-[var(--surface)] p-1">
+            {[['general', 'General', Sparkles], ['course', 'Course', BookOpen]].map(([value, label, Icon]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { if (mode !== value) switchMode(value); }} className={'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ' + (mode === value ? 'bg-blue-700 text-white' : 'text-mute hover:text-ink')}><Icon className="h-4 w-4" />{label}</button>)}
+          </div>
+          <button type="button" onClick={() => { setRecentOpen(true); refreshRecentChats(); }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-[var(--surface)] px-3 text-xs font-medium text-ink hover:bg-[var(--background)]"><History className="h-4 w-4" /><span className="hidden sm:inline">Recent chats</span><span className="sm:hidden">Recent</span></button>
+        </div>
       </header>
-
-      <div className="mb-2 grid shrink-0 grid-cols-2 gap-2 sm:gap-2.5 xl:mb-3" role="group" aria-label="Choose what to ask about">
-        <button type="button" aria-pressed={mode === 'general'} onClick={() => switchMode('general')} className={'flex min-h-[88px] flex-col items-start justify-center rounded-2xl border px-3 py-3 text-left transition sm:min-h-24 sm:px-4 ' + (mode === 'general' ? 'border-blue-400 bg-blue-100 shadow-sm ring-1 ring-blue-200 dark:border-blue-700 dark:bg-blue-900/50 dark:ring-blue-800/60' : 'border-border bg-white hover:border-blue-200')}>
-          <span className="flex items-center gap-2 text-sm font-semibold text-ink"><span className={'flex h-8 w-8 items-center justify-center rounded-xl ' + (mode === 'general' ? 'bg-blue-200 text-blue-900 dark:bg-blue-800 dark:text-blue-100' : 'bg-white text-blue-700')}><Sparkles className="h-4 w-4" /></span>General question</span>
-          <span className="mt-2 text-[11px] leading-4 text-mute">Ask about any topic</span>
-        </button>
-        <button type="button" aria-pressed={mode === 'course'} onClick={() => switchMode('course')} className={'flex min-h-[88px] flex-col items-start justify-center rounded-2xl border px-3 py-3 text-left transition sm:min-h-24 sm:px-4 ' + (mode === 'course' ? 'border-blue-400 bg-blue-100 shadow-sm ring-1 ring-blue-200 dark:border-blue-700 dark:bg-blue-900/50 dark:ring-blue-800/60' : 'border-border bg-white hover:border-blue-200')}>
-          <span className="flex items-center gap-2 text-sm font-semibold text-ink"><span className={'flex h-8 w-8 items-center justify-center rounded-xl ' + (mode === 'course' ? 'bg-blue-200 text-blue-900 dark:bg-blue-800 dark:text-blue-100' : 'bg-white text-blue-700')}><BookOpen className="h-4 w-4" /></span>From a course</span>
-          <span className="mt-2 text-[11px] leading-4 text-mute">Use your course PDFs</span>
-        </button>
-      </div>
-
       <div className={'grid min-h-0 flex-1 grid-cols-1 items-stretch gap-2 overflow-hidden xl:grid-rows-1 xl:gap-4 ' + (mode === 'course' ? 'grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]' : 'grid-rows-[minmax(0,1fr)] xl:grid-cols-1')}>
         {mode === 'course' && <aside className="order-1 max-h-[22dvh] min-w-0 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-white p-3 shadow-card sm:p-4 xl:order-2 xl:max-h-none xl:min-h-0 xl:p-5">
           <div className="mb-2 xl:mb-3"><h2 className="text-sm font-semibold text-ink">Choose a course</h2><p className="mt-1 text-xs text-mute">Questions use the PDFs linked to this course.</p></div>
@@ -229,6 +249,9 @@ export default function AskAI() {
               {courses.map((course) => <button key={course._id} type="button" aria-pressed={courseId === course._id} onClick={() => { setCourseId(course._id); setMessages([]); }} className={'min-h-10 max-w-[220px] shrink-0 truncate rounded-full border px-3 text-xs font-medium transition ' + (courseId === course._id ? 'border-blue-700 bg-blue-700 text-white shadow-sm' : 'border-border bg-white text-slate-700 hover:border-blue-300 hover:text-blue-800')}>{course.title}{course.code ? ` · ${course.code}` : ''}</button>)}
             </div>
             {courseId && <>
+              <button type="button" onClick={() => attachmentInputRef.current?.click()} disabled={uploadingAttachment || isAsking} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-300 px-3 text-xs font-medium text-blue-700 disabled:opacity-50">
+                <Paperclip className="h-4 w-4" />{uploadingAttachment ? 'Uploading material…' : 'Upload to this course'}
+              </button>
               <div className="mt-4 flex items-center justify-between gap-2"><p className="text-xs font-medium text-slate-600">Course PDFs</p>{courseMaterials.length > 1 && <button type="button" onClick={setAllMaterials} className="min-h-10 rounded-lg px-2 text-xs font-medium text-forest-700 hover:bg-forest-50">{hasAllMaterials ? 'Clear' : 'Select all'}</button>}</div>
               {materialsLoading ? <div className="flex justify-center py-5"><Spinner size="w-5 h-5" /></div> : courseMaterials.length ? <div className="mt-1 max-h-48 space-y-1 overflow-y-auto overscroll-contain">
                 {courseMaterials.map((material) => <label key={material._id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-slate-50"><input type="checkbox" checked={selectedMaterialIds.includes(material._id)} onChange={() => toggleMaterial(material._id)} className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" /><FileText className="h-4 w-4 shrink-0 text-blue-700" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-700">{material.fileName}</span><span className="text-[10px] text-mute">{material.pageCount || 0} pages</span></span></label>)}
@@ -261,10 +284,13 @@ export default function AskAI() {
                 {!isUser && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><Bot className="w-4 h-4" /></span>}
                 <div className={`max-w-[88%] min-w-0 ${isUser ? 'order-first' : ''}`}>
                   <div className={`rounded-2xl px-4 py-3 text-sm leading-6 ${isUser ? 'rounded-tr-md bg-blue-600 text-white' : message.isError ? 'border border-rose-200 bg-rose-50 text-rose-800' : 'rounded-tl-md border border-slate-100 bg-slate-50 text-slate-800'}`}>
-                    {message.loading ? <span className="inline-flex items-center gap-2 text-mute"><LoaderCircle className="w-4 h-4 animate-spin" />Looking through your study context…</span> : <span className="whitespace-pre-wrap break-words">{message.content}</span>}
+                    {message.loading ? <span className="inline-flex items-center gap-2 text-mute"><LoaderCircle className="w-4 h-4 animate-spin" />Looking through your study context…</span> : isUser || message.isError ? <span className="whitespace-pre-wrap break-words">{message.content}</span> : <AnswerText content={message.content} />}
                   </div>
-                  {!isUser && !message.loading && !message.isError && <div className="mt-2 flex flex-wrap items-center gap-2">{message.sources?.length > 0 && <span className="text-[10px] text-mute">{message.sources.length} {message.sources.length === 1 ? 'source' : 'sources'}</span>}<button type="button" onClick={() => copyAnswer(message.content)} aria-label="Copy answer" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Copy className="h-3.5 w-3.5" />Copy</button></div>}
-                  {!isUser && !message.loading && !message.isError && message.sources?.length > 0 && <div className="mt-1"><div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-600"><Paperclip className="w-3.5 h-3.5" />Sources used in this answer</div>{message.sources.map((source, index) => <SourceCitation key={`${source.index}-${source.fileName}-${index}`} source={source} />)}</div>}
+                  {!isUser && !message.loading && !message.isError && <div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" onClick={() => copyAnswer(message.content)} aria-label="Copy answer" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Copy className="h-3.5 w-3.5" />Copy</button></div>}
+                  {!isUser && !message.loading && !message.isError && message.sources?.length > 0 && <details className="mt-2 rounded-xl border border-border bg-[var(--surface)] px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-medium text-mute hover:text-ink"><Paperclip className="mr-1 inline h-3.5 w-3.5" />References ({message.sources.length})</summary>
+                    <div className="mt-2 space-y-2">{message.sources.map((source, index) => <SourceCitation key={`${source.index}-${source.fileName}-${index}`} source={source} />)}</div>
+                  </details>}
                   {!isUser && !message.loading && !message.isError && mode === 'course' && <p className="mt-2 text-[11px] text-mute">{confidence.label}</p>}
                   <p className={`mt-1 text-[10px] text-mute ${isUser ? 'text-right' : ''}`}>{formatTime(message.createdAt)}</p>
                 </div>
@@ -278,8 +304,8 @@ export default function AskAI() {
               <label htmlFor="ask-question" className="sr-only">Your question</label>
               <div className="flex items-end gap-2">
                 {mode === 'course' && <>
-                  <input ref={attachmentInputRef} type="file" accept="application/pdf,.pdf" onChange={uploadCourseAttachment} className="sr-only" aria-label="Attach a PDF to this course" />
-                  <button type="button" onClick={() => attachmentInputRef.current?.click()} disabled={!courseId || uploadingAttachment || isAsking} aria-label="Attach a course PDF" title="Attach PDF to this course" className="mb-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-blue-700 disabled:opacity-40"><Paperclip className="h-5 w-5" /></button>
+                  <input id="ask-course-file" ref={attachmentInputRef} type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp" onChange={uploadCourseAttachment} className="sr-only" disabled={!courseId || uploadingAttachment || isAsking} />
+                  <label htmlFor="ask-course-file" aria-label="Attach course material" title="Attach a document or image" className={'mb-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 focus-within:ring-2 focus-within:ring-blue-500 ' + (!courseId || uploadingAttachment || isAsking ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:bg-slate-200 hover:text-blue-700')}><Paperclip className="h-5 w-5" /></label>
                 </>}
                 <textarea ref={questionInputRef} id="ask-question" value={question} onChange={(event) => { setQuestion(event.target.value.slice(0, 2000)); event.target.style.height = '44px'; event.target.style.height = `${Math.min(event.target.scrollHeight, 132)}px`; }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendQuestion(event); } }} rows={1} maxLength={2000} placeholder={mode === 'general' ? 'Message Academia AI…' : 'Ask about your course…'} className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2.5 text-sm leading-5 text-ink outline-none placeholder:text-slate-400 focus:ring-0" />
                 <button type="submit" disabled={isAsking || uploadingAttachment || !question.trim()} aria-label="Send question" className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-700 text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="h-5 w-5" /></button>

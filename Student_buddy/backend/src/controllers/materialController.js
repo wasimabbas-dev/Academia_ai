@@ -1,4 +1,4 @@
-const { PDFParse } = require('pdf-parse');
+const { extractMaterial } = require('../services/extractMaterial');
 const Course = require('../models/Course');
 const Material = require('../models/Material');
 const MaterialFile = require('../models/MaterialFile');
@@ -30,44 +30,26 @@ exports.uploadMaterial = async (req, res, next) => {
         if (typeof req.body.course !== 'string' || !mongoose.Types.ObjectId.isValid(req.body.course)) {
             return res.status(400).json({ message: 'A valid course ID is required' });
         }
-        if (req.file.buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
-            return res.status(415).json({ message: 'This file does not contain a valid PDF header.' });
-        }
-
         const course = await Course.findOne({ _id: req.body.course, user: req.user._id });
         if (!course) return res.status(404).json({ message: 'Course not found' });
 
         // --- extract full text ---
-        let fullText = '';
-        let numPages = 1;
-        let pageTexts = [];
-
-        const parser = new PDFParse({ data: req.file.buffer });
-
-        try {
-            const result = await parser.getText();
-            fullText = (result && result.text) ? result.text.trim() : '';
-            numPages = (result && (result.numpages || result.total)) ? (result.numpages || result.total) : 1;
-            if (Array.isArray(result?.pages)) {
-                pageTexts = result.pages
-                    .map((page) => ({ page: page.num, text: (page.text || '').replace(/\s+/g, ' ').trim() }))
-                    .filter((page) => page.text);
-            }
-            console.log('Extracted text length:', fullText.length);
-        } finally {
-            await parser.destroy();
-        }
+        const extracted = await extractMaterial(req.file.buffer, req.file.mimetype, req.body.scanAll === 'true');
+        const pageTexts = extracted.pages.map(page => ({ ...page, text: page.text.replace(/\s+/g, ' ').trim() })).filter(page => page.text);
+        const fullText = pageTexts.map(page => page.text).join('\n');
+        const numPages = extracted.pageCount;
 
         if (!fullText || fullText.length < 20) {
-            return res.status(422).json({ message: 'Could not extract meaningful text. This PDF may be scanned and requires OCR.' });
+            return res.status(422).json({ message: 'No readable text was found. Try a clearer image or document.' });
         }
 
         // --- chunk full text ---
         const chunks = [];
         const sourcePages = pageTexts.length ? pageTexts : [{ page: 1, text: fullText }];
         for (const sourcePage of sourcePages) {
-            for (const text of chunkText(sourcePage.text)) {
-                chunks.push({ text, page: sourcePage.page });
+            const sections = sourcePage.sections?.length ? sourcePage.sections : [{ text: sourcePage.text }];
+            for (const section of sections) for (const text of chunkText(section.text)) {
+                chunks.push({ text, title: section.title || '', page: sourcePage.page });
             }
         }
 
@@ -77,7 +59,7 @@ exports.uploadMaterial = async (req, res, next) => {
 
         // --- batch embed (Gemini accepts up to 100 per call) ---
         const EMBED_BATCH = 100;
-        for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
+        for (let i = 0; !extracted.localOnly && i < chunks.length; i += EMBED_BATCH) {
             const batch = chunks.slice(i, i + EMBED_BATCH);
             const embeddings = await embedTexts(batch.map((c) => c.text));
             if (!embeddings.length || embeddings.some((embedding) => !Array.isArray(embedding) || embedding.length !== 3072)) {
@@ -94,10 +76,12 @@ exports.uploadMaterial = async (req, res, next) => {
             chunks,
             chunkCount: chunks.length,
             pageCount: numPages,
+            localOnly: extracted.localOnly,
+            layoutIndexed: Boolean(extracted.layoutIndexed),
         });
 
         try {
-            await MaterialFile.create({ material: material._id, user: req.user._id, data: req.file.buffer });
+            await MaterialFile.create({ material: material._id, user: req.user._id, data: req.file.buffer, contentType: req.file.mimetype });
         } catch (fileError) {
             await Material.deleteOne({ _id: material._id, user: req.user._id });
             throw fileError;
@@ -125,11 +109,12 @@ exports.uploadMaterial = async (req, res, next) => {
         console.log('📊 MaterialController: course.materials =', course.materials.length, 'materials, materialCount =', course.materialCount, ', chunkCount =', course.chunkCount);
 
         res.status(201).json({
-            message: 'PDF processed',
+            message: 'Material processed',
             materialId: material._id,
             fileName: material.fileName,
             pages: numPages,
             chunks: chunks.length,
+            localOnly: extracted.localOnly,
             preview: fullText.substring(0, 200) + '...',
         });
     } catch (err) { next(err); }

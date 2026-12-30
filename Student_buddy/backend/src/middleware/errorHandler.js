@@ -2,7 +2,7 @@ module.exports = (err, req, res, next) => {
     if (res.headersSent) return next(err);
     if (err.name === 'MulterError') {
         const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-        return res.status(status).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'PDF files must be 5 MB or smaller.' : 'The uploaded file could not be processed.' });
+        return res.status(status).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'Files must be 5 MB or smaller.' : 'The uploaded file could not be processed.' });
     }
     const statusCode = err.statusCode || err.status;
     if (!statusCode || statusCode >= 500) {

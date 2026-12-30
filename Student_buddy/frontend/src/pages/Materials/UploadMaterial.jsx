@@ -9,7 +9,7 @@ export default function UploadMaterial() {
         <div>
           <h1 className="page-title">Upload Material</h1>
           <p className="page-description">
-            Upload a PDF to process and ask questions about it.
+            Upload a PDF, Word document or image to search its text.
           </p>
         </div>
       </div>
@@ -21,7 +21,7 @@ export default function UploadMaterial() {
           </div>
           <div className="min-w-0">
             <p className="font-serif font-bold text-base text-ink">
-              Add a PDF to your library
+              Add study material to your library
             </p>
             <p className="text-[11px] text-mute">
               Files are processed and indexed for the AI Assistant.
@@ -34,7 +34,7 @@ export default function UploadMaterial() {
         <div className="mt-6 pt-5 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px] text-mute">
           <div className="flex items-center gap-2">
             <FileText className="w-3.5 h-3.5 text-forest-600 shrink-0" />
-            <span>PDF format, up to your backend limit</span>
+            <span>PDF, DOCX and images, up to 5 MB</span>
           </div>
           <div className="flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-terra-600 shrink-0" />

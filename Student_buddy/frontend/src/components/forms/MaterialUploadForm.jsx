@@ -12,6 +12,7 @@ export default function MaterialUploadForm({ onSuccess }) {
   const { data: courses, loading: coursesLoading } = useCourses();
   const [submitting, setSubmitting] = useState(false);
   const [file, setFile] = useState(null);
+  const [scanAll, setScanAll] = useState(false);
   const [courseChoice, setCourseChoice] = useState('');
   const [extraCourses, setExtraCourses] = useState([]);
   const [newCourse, setNewCourse] = useState({ title: '', code: '', instructor: '' });
@@ -29,11 +30,12 @@ export default function MaterialUploadForm({ onSuccess }) {
   const onSubmit = async (e) => {
     e.preventDefault();
     if (!file) {
-      addToast('Please select a PDF file', 'error');
+      addToast('Please select a document or image.', 'error');
       return;
     }
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('scanAll', String(scanAll));
     if (!courseChoice || courseChoice === '__other__') {
       addToast('Select an existing course or create the new course first.', 'error');
       return;
@@ -43,7 +45,7 @@ export default function MaterialUploadForm({ onSuccess }) {
     setSubmitting(true);
     try {
       await materialAPI.upload(formData);
-      addToast('PDF uploaded and processed successfully', 'success');
+      addToast('Material uploaded and processed successfully', 'success');
       onSuccess();
     } catch (err) {
       addToast(err.response?.data?.message || 'Upload failed', 'error');
@@ -107,12 +109,12 @@ export default function MaterialUploadForm({ onSuccess }) {
 
       <div>
         <label className="field-label" htmlFor="material-file">
-          PDF File
+          Document or image
         </label>
         <input
           id="material-file"
           type="file"
-          accept=".pdf"
+          accept=".pdf,.docx,.png,.jpg,.jpeg,.webp"
           onChange={(e) => setFile(e.target.files[0])}
           required
           className="block w-full text-sm text-mute cursor-pointer file:mr-4 file:py-2.5 file:px-5 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-forest-700 file:text-white hover:file:bg-forest-800 file:cursor-pointer border border-border rounded-xl bg-white p-2 focus:outline-none focus:ring-2 focus:ring-terra-400 focus:border-terra-400 transition-colors"
@@ -127,10 +129,15 @@ export default function MaterialUploadForm({ onSuccess }) {
           </p>
         ) : (
           <p className="mt-2 text-[11px] text-mute">
-            Only PDF files are supported.
+            PDF, DOCX, PNG, JPEG or WebP, up to 5 MB. Image scanning supports English.
           </p>
         )}
       </div>
+
+      <label className="flex items-start gap-2 text-sm text-mute">
+        <input type="checkbox" name="scanAll" checked={scanAll} onChange={event => setScanAll(event.target.checked)} className="mt-1" />
+        <span>Scan every PDF page for text in images. Blank text pages are scanned automatically. Up to 20 pages per scan.</span>
+      </label>
 
       <div className="pt-2">
         <Button type="submit" disabled={submitting} className="w-full sm:w-auto">
@@ -140,7 +147,7 @@ export default function MaterialUploadForm({ onSuccess }) {
               Processing…
             </span>
           ) : (
-            'Upload & Process PDF'
+            'Upload & Process Material'
           )}
         </Button>
       </div>

@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Material = require('../models/Material');
 const Chat = require('../models/Chat');
 const { embedQuery, generateGroundedAnswer, isAnswerGrounded } = require('../services/gemini');
+const { makeLocalAnswer, isOverview, words: answerWords } = require('../lib/localAnswer');
 
 const TOP_K = 5;
 
@@ -89,6 +90,22 @@ exports.askQuestion = async (req, res, next) => {
             const allowedCount = await Material.countDocuments({ ...baseFilter, _id: { $in: allowedIds } });
             if (allowedCount !== allowedIds.length) return res.status(404).json({ message: 'One or more materials were not found.' });
             baseFilter._id = { $in: allowedIds };
+        }
+
+        // Scanned and imported documents stay on the server. Return matching
+        // passages locally when any selected material requires local processing.
+        if (await Material.exists({ ...baseFilter, localOnly: true })) {
+            const words = answerWords(cleanQuestion);
+            const overview = isOverview(cleanQuestion);
+            const documents = await Material.find(baseFilter).select('fileName chunks.text chunks.page').lean();
+            const passages = documents.flatMap(doc => (doc.chunks || []).map(chunk => ({
+                text: chunk.text, page: chunk.page, fileName: doc.fileName,
+                rank: words.filter(word => chunk.text.toLowerCase().includes(word)).length + (overview ? 1 / (chunk.page || 1) : 0),
+            }))).filter(chunk => chunk.rank > 0).sort((a, b) => b.rank - a.rank).slice(0, TOP_K);
+            const { answer, sources } = makeLocalAnswer(cleanQuestion, passages);
+            const response = { answer, confidence: 0, isNotFound: !sources.length, hasCitations: !!sources.length, grounded: true, sources };
+            await Chat.create({ user: userId, course: courseObjId, question: cleanQuestion, answer, sources, confidence: 0, isNotFound: !sources.length, grounded: true, model: 'local-text-search' }).catch(() => {});
+            return res.json(response);
         }
 
         // 1. Try vector search first
